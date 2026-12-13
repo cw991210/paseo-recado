@@ -14,6 +14,7 @@ import { catalogRpc } from "./shared/catalog";
 import { issueTextRpc } from "./shared/issue-text";
 import { lastStartSettings, recadoSettings } from "./shared/settings";
 import { startRpc } from "./shared/start";
+import { DEFAULT_WAITING_LABEL } from "./shared/waiting";
 
 function listProjects(paseo: PaseoApi) {
   return async () => {
@@ -60,6 +61,12 @@ export default function contribute(server: PluginServerContext) {
       search: () => searchAssignedIssues(realExec),
       listAgents: () => readAgents((cursor) => paseo.agents.list(agentListOptions(cursor))),
       listProjects: listProjects(paseo),
+      waitingLabel: async () => {
+        const state = await settings.read();
+        // A blank label would match nothing useful; fall back to the default.
+        const label = state.status === "ready" ? state.values.waitingLabel.trim() : "";
+        return label || DEFAULT_WAITING_LABEL;
+      },
       now: () => new Date(),
     }),
   );

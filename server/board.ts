@@ -3,16 +3,20 @@ import { groupByStatus } from "../shared/issues";
 import { type AgentInfo, agentsByIssue } from "./agents";
 import type { ProjectRepos } from "./repos";
 import type { SearchResult } from "./github";
+import { DEFAULT_WAITING_LABEL } from "../shared/waiting";
+import { waitingItems } from "./waiting";
 
 export type BoardDeps = {
   search: () => Promise<SearchResult>;
   listAgents: () => Promise<AgentInfo[]>;
   listProjects: () => Promise<ProjectRepos>;
+  // The waiting label's name from settings.
+  waitingLabel: () => Promise<string>;
   now: () => Date;
 };
 
 export async function readBoard(deps: BoardDeps): Promise<Board> {
-  const [search, agents, projects] = await Promise.all([
+  const [search, agents, projects, label] = await Promise.all([
     deps.search(),
     // Agents are extra: without them the issues still show, and the page says agents are unknown.
     deps.listAgents().catch((error: unknown) => {
@@ -25,8 +29,12 @@ export async function readBoard(deps: BoardDeps): Promise<Board> {
       console.error(`[recado] Could not list Paseo projects (${error instanceof Error ? error.name : typeof error})`);
       return null;
     }),
+    deps.waitingLabel().catch((error: unknown) => {
+      console.error(`[recado] Could not read Recado's settings (${error instanceof Error ? error.name : typeof error})`);
+      return DEFAULT_WAITING_LABEL;
+    }),
   ]);
-  if (!search.ok) return { ok: false, failure: search.failure };
+  if (!search.ok) return { ok: false, failure: search.failure, waiting: waitingItems(agents, null, label) };
   const groups = groupByStatus(search.issues);
   return {
     ok: true,
@@ -37,6 +45,8 @@ export async function readBoard(deps: BoardDeps): Promise<Board> {
     total: search.total,
     capped: search.capped,
     fetchedAt: deps.now().toISOString(),
+    // Only issues on screen, so tapping a label item always finds its page.
+    waiting: waitingItems(agents, groups.flatMap((g) => g.issues), label),
   };
 }
 
