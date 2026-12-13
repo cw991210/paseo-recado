@@ -1,19 +1,24 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { RefreshControl, Text, View } from "react-native";
-import { type Board, type BoardFailure, boardRpc } from "../shared/board";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, RefreshControl, Text, View } from "react-native";
+import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow } from "../shared/board";
 import type { Issue, StatusGroup } from "../shared/issues";
 import { LabelDot, StatusGlyph } from "./glyphs";
+import { IssuePage } from "./issue-page";
 import { type Palette, palette } from "./palette";
+import { relative } from "./time";
 
 // As the web app: the list refreshes every minute.
 export const REFRESH_MS = 60_000;
 
 const MAX_LABEL_DOTS = 3;
 
-export function Home({ theme }: PluginScreenProps) {
+// Width of the list on wide screens, next to the selected issue.
+const LIST_WIDTH = 380;
+
+export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   const p = palette(theme);
   const readBoard = useRpc(boardRpc);
   const query = useQuery({
@@ -27,22 +32,83 @@ export function Home({ theme }: PluginScreenProps) {
     void query.refetch().finally(() => setPulling(false));
   };
   const refresh = <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={p.muted} colors={[p.accent]} />;
+  // The issue last opened. When a refresh drops it from the list, the page keeps what was last seen.
+  const [opened, setOpened] = useState<Issue | null>(null);
+  const board = query.data?.ok ? query.data : null;
+  const current = opened && board ? findIssue(board, opened.url) : null;
+  const seen = useRef<{ url: string; issue: Issue; agents: AgentRow[] | null; projects: ProjectRow[] | null } | null>(null);
+  if (opened && (seen.current === null || seen.current.url !== opened.url)) {
+    seen.current = { url: opened.url, issue: opened, agents: null, projects: null };
+  }
+  if (opened && board && current && seen.current) {
+    seen.current = {
+      url: opened.url,
+      issue: current,
+      agents: board.agents === null ? null : (board.agents[opened.url.toLowerCase()] ?? []),
+      projects: board.projects?.[current.repo.toLowerCase()] ?? null,
+    };
+  }
 
   let body;
-  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} p={p} />;
+  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} p={p} selected={opened?.url ?? null} onOpen={setOpened} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
+  const list = (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} refreshControl={refresh}>
+      {body}
+    </ScrollView>
+  );
+  const page = opened ? (
+    <IssuePage
+      key={opened.url}
+      issue={seen.current?.issue ?? opened}
+      agents={seen.current?.agents ?? null}
+      projects={seen.current?.projects ?? null}
+      dropped={board !== null && current === null}
+      p={p}
+      onBack={layout.compact ? () => setOpened(null) : undefined}
+      openAgent={navigation ? (agentId) => navigation.openAgent({ agentId, serverId: host.id }) : undefined}
+      onRefresh={() => query.refetch()}
+    />
+  ) : null;
+
+  if (layout.compact) {
+    return (
+      <View style={{ flex: 1, backgroundColor: p.bg }}>
+        {/* The list stays mounted under the page so going back keeps its scroll position. */}
+        <View style={{ flex: 1, display: page ? "none" : "flex" }}>{list}</View>
+        {page}
+      </View>
+    );
+  }
   return (
-    <View style={{ flex: 1, backgroundColor: p.bg }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} refreshControl={refresh}>
-        {body}
-      </ScrollView>
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: p.bg }}>
+      <View style={{ width: LIST_WIDTH, borderRightWidth: 1, borderRightColor: p.border }}>{list}</View>
+      <View style={{ flex: 1 }}>
+        {page ?? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 32 }}>
+            <Icon name="PanelRight" size={28} color={p.muted} />
+            <Text style={{ color: p.muted, fontSize: p.fontSize.base }}>Select an issue</Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
 
-function BoardView({ board, stale, p }: { board: Board; stale: boolean; p: Palette }) {
+function findIssue(board: Extract<Board, { ok: true }>, url: string): Issue | null {
+  const key = url.toLowerCase();
+  for (const group of board.groups) {
+    const found = group.issues.find((i) => i.url.toLowerCase() === key);
+    if (found) return found;
+  }
+  return null;
+}
+
+type Select = { selected: string | null; onOpen(issue: Issue): void };
+
+function BoardView({ board, stale, p, selected, onOpen }: { board: Board; stale: boolean; p: Palette } & Select) {
   const staleNote = stale ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
       Could not refresh. This list may be out of date; pull to try again.
@@ -81,7 +147,7 @@ function BoardView({ board, stale, p }: { board: Board; stale: boolean; p: Palet
           {cappedNote}
         </View>
         {board.groups.map((group) => (
-          <Group key={group.key} group={group} counts={board.agentCounts} p={p} />
+          <Group key={group.key} group={group} agents={board.agents} p={p} selected={selected} onOpen={onOpen} />
         ))}
       </View>
     </View>
@@ -97,15 +163,8 @@ function UpdatedAt({ iso }: { iso: string }) {
   return <>{`updated ${relative(Date.parse(iso), now)}`}</>;
 }
 
-function relative(then: number, now: number): string {
-  const minutes = Math.floor((now - then) / 60_000);
-  if (!Number.isFinite(minutes) || minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours} h ago`;
-}
 
-function Group({ group, counts, p }: { group: StatusGroup; counts: Record<string, number>; p: Palette }) {
+function Group({ group, agents, p, selected, onOpen }: { group: StatusGroup; agents: Record<string, AgentRow[]> | null; p: Palette } & Select) {
   return (
     <View accessibilityRole="list" accessibilityLabel={`${group.name}, ${group.issues.length} issues`}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -116,7 +175,7 @@ function Group({ group, counts, p }: { group: StatusGroup; counts: Record<string
       {group.issues.length > 0 ? (
         <View style={{ borderRadius: 12, borderWidth: 1, borderColor: p.border, backgroundColor: p.raised, overflow: "hidden" }}>
           {group.issues.map((issue, i) => (
-            <Row key={issue.url} issue={issue} agents={counts[issue.url.toLowerCase()] ?? 0} first={i === 0} p={p} />
+            <Row key={issue.url} issue={issue} agents={agents?.[issue.url.toLowerCase()]?.length ?? 0} first={i === 0} p={p} selected={selected === issue.url} onOpen={onOpen} />
           ))}
         </View>
       ) : (
@@ -126,7 +185,7 @@ function Group({ group, counts, p }: { group: StatusGroup; counts: Record<string
   );
 }
 
-function Row({ issue, agents, first, p }: { issue: Issue; agents: number; first: boolean; p: Palette }) {
+function Row({ issue, agents, first, p, selected, onOpen }: { issue: Issue; agents: number; first: boolean; p: Palette; selected: boolean; onOpen(issue: Issue): void }) {
   const repoName = issue.repo.split("/")[1] ?? issue.repo;
   const labels = issue.labels.slice(0, MAX_LABEL_DOTS);
   const a11y = [
@@ -136,10 +195,21 @@ function Row({ issue, agents, first, p }: { issue: Issue; agents: number; first:
     agents ? `${agents} agent${agents > 1 ? "s" : ""}` : null,
   ].filter(Boolean).join(", ");
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole="button"
       accessibilityLabel={a11y}
-      style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, minHeight: 44, borderTopWidth: first ? 0 : 1, borderTopColor: p.border }}
+      accessibilityState={{ selected }}
+      onPress={() => onOpen(issue)}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 14,
+        minHeight: 44,
+        borderTopWidth: first ? 0 : 1,
+        borderTopColor: p.border,
+        backgroundColor: selected || pressed ? p.border : undefined,
+      })}
     >
       <Text numberOfLines={1} style={{ color: p.fg, fontSize: p.fontSize.base, flex: 1 }}>{issue.title}</Text>
       {labels.map((l) => <LabelDot key={l.name} color={l.color} p={p} />)}
@@ -152,7 +222,7 @@ function Row({ issue, agents, first, p }: { issue: Issue; agents: number; first:
       <Text numberOfLines={1} style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"], maxWidth: 120 }}>
         {repoName} #{issue.number}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 

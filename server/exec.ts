@@ -7,12 +7,14 @@ export type ExecResult = { code: number; stdout: string; stderr: string };
  * Rejects with an `Error & { code: "ENOENT" }` when the program is not installed, and with
  * other errors (timeout, too much output) as they come.
  */
-export type Exec = (cmd: string, args: string[], opts?: { timeoutMs?: number }) => Promise<ExecResult>;
+export type Exec = (cmd: string, args: string[], opts?: { timeoutMs?: number; env?: Record<string, string | undefined> }) => Promise<ExecResult>;
 
 export const realExec: Exec = async (cmd, args, opts) => {
   try {
     const { stdout, stderr } = await execCommand(cmd, args, {
       timeout: opts?.timeoutMs,
+      // Extra variables add to the daemon's environment; they never replace it.
+      env: opts?.env ? { ...process.env, ...opts.env } : undefined,
       maxBuffer: 32 * 1024 * 1024,
     });
     return { code: 0, stdout, stderr };
