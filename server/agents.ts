@@ -1,0 +1,42 @@
+export type AgentInfo = {
+  id: string;
+  title: string | null;
+  archivedAt: string | null;
+  labels: Record<string, string>;
+};
+
+// The label agents carry for the issue they work on: issue=<issue url>.
+const ISSUE_LABEL = "issue";
+const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/i;
+
+/** Unarchived agents per issue, keyed by the lower-cased issue URL. */
+export function agentCounts(agents: AgentInfo[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const agent of agents) {
+    if (agent.archivedAt) continue;
+    const url = agent.labels[ISSUE_LABEL];
+    if (typeof url !== "string" || !ISSUE_URL.test(url)) continue;
+    const key = url.toLowerCase();
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+type AgentPage = {
+  entries: { agent: { id: string; title?: string | null; archivedAt?: string | null; labels?: Record<string, string> } }[];
+  pageInfo: { hasMore: boolean; nextCursor: string | null };
+};
+
+/** Every agent the daemon lists, following its pages. */
+export async function readAgents(listPage: (cursor: string | undefined) => Promise<AgentPage>): Promise<AgentInfo[]> {
+  const agents: AgentInfo[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listPage(cursor);
+    for (const { agent } of page.entries) {
+      agents.push({ id: agent.id, title: agent.title ?? null, archivedAt: agent.archivedAt ?? null, labels: agent.labels ?? {} });
+    }
+    cursor = page.pageInfo.hasMore && page.pageInfo.nextCursor ? page.pageInfo.nextCursor : undefined;
+  } while (cursor !== undefined);
+  return agents;
+}
