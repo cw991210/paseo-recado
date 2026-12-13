@@ -31,3 +31,11 @@ export const lastStartSettings = defineSettings({
   version: 1,
   schema: z.object({ last: LastStartSchema.nullable().default(null) }),
 });
+
+/** The folder the user last cloned a repository into, where the folder list starts next time. */
+export const addFolderSettings = defineSettings({
+  id: "add-folder",
+  scope: "host",
+  version: 1,
+  schema: z.object({ lastParent: z.string().nullable().default(null) }),
+});
