@@ -27,9 +27,11 @@ export type IssuePageProps = {
   onRefresh: () => Promise<unknown>;
   // Opens the start screen.
   onStart(): void;
+  // Opens the page that adds the issue's repository to Paseo.
+  onAdd(): void;
 };
 
-export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh, onStart }: IssuePageProps) {
+export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh, onStart, onAdd }: IssuePageProps) {
   const readText = useRpc(issueTextRpc);
   const text = useQuery({
     queryKey: ["recado", "issue-text", issue.url],
@@ -65,7 +67,7 @@ export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAge
         <Agents agents={agents} p={p} openAgent={openAgent} />
         <Conversation state={text} p={p} onRetry={() => void text.refetch()} />
       </ScrollView>
-      <StartBar agents={agents?.length ?? 0} projects={projects} dropped={dropped} p={p} onStart={onStart} />
+      <StartBar issue={issue} agents={agents?.length ?? 0} projects={projects} dropped={dropped} p={p} onStart={onStart} onAdd={onAdd} />
     </View>
   );
 }
@@ -233,14 +235,30 @@ function Conversation({ state, p, onRetry }: { state: TextState; p: Palette; onR
   );
 }
 
-function StartBar({ agents, projects, dropped, p, onStart }: { agents: number; projects: ProjectRow[] | null; dropped: boolean; p: Palette; onStart(): void }) {
+function StartBar({ issue, agents, projects, dropped, p, onStart, onAdd }: { issue: Issue; agents: number; projects: ProjectRow[] | null; dropped: boolean; p: Palette; onStart(): void; onAdd(): void }) {
+  // Not a Paseo project yet: offer to add it instead of a start button that cannot work.
+  if (!dropped && projects !== null && projects.length === 0) {
+    const name = issue.repo.split("/")[1] ?? issue.repo;
+    return (
+      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 8, backgroundColor: p.bg, borderTopWidth: 1, borderTopColor: p.border }}>
+        <Text style={{ color: p.muted, fontSize: p.fontSize.sm, textAlign: "center" }}>{name} is not a project in Paseo yet.</Text>
+        <Pressable
+          onPress={onAdd}
+          accessibilityRole="button"
+          accessibilityLabel={`Add ${name} to Paseo`}
+          style={({ pressed }) => ({ backgroundColor: p.accent, opacity: pressed ? 0.85 : 1, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 })}
+        >
+          <Icon name="FolderPlus" size={16} color={p.accentFg} />
+          <Text style={{ color: p.accentFg, fontSize: p.fontSize.lg, fontWeight: "600" }}>Add to Paseo</Text>
+        </Pressable>
+      </View>
+    );
+  }
   const note = dropped
     ? "This issue is no longer in your open list."
     : projects === null
       ? "Could not tell which Paseo project holds this repository. Pull to try again."
-      : projects.length === 0
-        ? "This repository is not a project in Paseo. Add it in Paseo to start agents here."
-        : null;
+      : null;
   const disabled = note !== null;
   const label = agents ? "Start another agent" : "Start agent";
   return (

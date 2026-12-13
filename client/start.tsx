@@ -10,6 +10,7 @@ import { lastStartSettings, recadoSettings } from "../shared/settings";
 import { type Choice, canOpen, openOn, pickModel } from "../shared/start-form";
 import { buildPrompt, MAX_EXTRA, MAX_SKILLS, type StartError, type StartInput, startRpc } from "../shared/start";
 import type { Palette } from "./palette";
+import { newRequestId } from "./request-id";
 
 // The keyboard action and the scope it applies in: ⌘Enter / Ctrl+Enter while this screen is open.
 export const START_ACTION = "start";
@@ -32,12 +33,6 @@ const ERRORS: Record<StartError, string> = {
   paseo_unavailable: "Could not reach Paseo on your computer. Nothing was started. Try again.",
   paseo_error: "Paseo failed while starting. The agent may have started; check the issue's agents before trying again.",
 };
-
-function newRequestId(): string {
-  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (c?.randomUUID) return c.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-}
 
 export type StartScreenProps = {
   issue: Issue;

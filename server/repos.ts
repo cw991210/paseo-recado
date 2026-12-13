@@ -22,10 +22,10 @@ const GIT_TIMEOUT_MS = 5_000;
 const GIT = "/usr/bin/git";
 
 // What a lookup found: a repository, no GitHub origin, or nothing because git could not run.
-type Origin = { repo: string | null } | "failed";
+export type Origin = { repo: string | null } | "failed";
 
 /** The folder's own git origin on GitHub as "owner/name", null without one, or "failed". */
-async function originRepo(dir: string, exec: Exec): Promise<Origin> {
+export async function originRepo(dir: string, exec: Exec): Promise<Origin> {
   try {
     const result = await exec(GIT, ["-C", dir, "remote", "get-url", "origin"], {
       timeoutMs: GIT_TIMEOUT_MS,

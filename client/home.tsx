@@ -7,6 +7,7 @@ import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow
 import type { Issue, StatusGroup } from "../shared/issues";
 import { LabelDot, StatusGlyph } from "./glyphs";
 import { IssuePage } from "./issue-page";
+import { AddScreen } from "./add";
 import { StartScreen } from "./start";
 import { type Palette, palette } from "./palette";
 import { relative } from "./time";
@@ -38,11 +39,13 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   const [opened, setOpenedState] = useState<Issue | null>(null);
   // The start screen of the opened issue is showing, in place of its page.
   const [starting, setStarting] = useState(false);
+  const [adding, setAdding] = useState(false);
   // Each start screen opened gets its own number, so a start that finishes late closes only the
   // screen it came from.
   const startScreen = useRef(0);
   const setOpened = (issue: Issue | null) => {
     setOpenedState(issue);
+    setAdding(false);
     setStarting(false);
     startScreen.current++;
   };
@@ -85,7 +88,18 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
       {body}
     </ScrollView>
   );
-  const page = opened && starting ? (
+  const page = opened && adding ? (
+    <AddScreen
+      key={`add:${opened.url}`}
+      issue={seen.current?.issue ?? opened}
+      p={p}
+      onBack={() => setAdding(false)}
+      onAdded={() => {
+        setAdding(false);
+        void query.refetch();
+      }}
+    />
+  ) : opened && starting ? (
     <StartScreen
       key={`start:${opened.url}`}
       issue={seen.current?.issue ?? opened}
@@ -113,6 +127,7 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
         startScreen.current++;
         setStarting(true);
       }}
+      onAdd={() => setAdding(true)}
     />
   ) : null;
 

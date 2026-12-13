@@ -1,5 +1,7 @@
+import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { PaseoApi } from "@getpaseo/client";
+import { type AddDeps, addOptions, createAdder, createFinder, listFolders } from "./server/add";
 import { agentListOptions, readAgents } from "./server/agents";
 import { readBoard } from "./server/board";
 import { readCatalog, type Snapshot } from "./server/catalog";
@@ -9,10 +11,11 @@ import { readIssueText } from "./server/issue-text";
 import { projectRepos } from "./server/repos";
 import { createStarter, type StartDeps } from "./server/start";
 import { readStartIssue } from "./server/start-issue";
+import { addOptionsRpc, addRpc, finderRpc, foldersRpc } from "./shared/add";
 import { boardRpc } from "./shared/board";
 import { catalogRpc } from "./shared/catalog";
 import { issueTextRpc } from "./shared/issue-text";
-import { lastStartSettings, recadoSettings } from "./shared/settings";
+import { addFolderSettings, lastStartSettings, recadoSettings } from "./shared/settings";
 import { startRpc } from "./shared/start";
 import { DEFAULT_WAITING_LABEL } from "./shared/waiting";
 
@@ -32,6 +35,7 @@ export default function contribute(server: PluginServerContext) {
   // Only the client reads and writes it, but Paseo serves a settings document only once the
   // server registers it.
   server.registerSettings(lastStartSettings);
+  const addFolder = server.registerSettings(addFolderSettings);
   // One starter for the plugin's life, so it remembers request IDs across calls.
   const start = createStarter();
   const startDeps = (paseo: PaseoApi): StartDeps => ({
@@ -80,5 +84,27 @@ export default function contribute(server: PluginServerContext) {
     }
   });
   server.handle(startRpc, async (input, { paseo }) => start(input, startDeps(paseo)));
+
+  // One adder and one Finder for the plugin's life, so a repeated request ID follows the same work.
+  const add = createAdder();
+  const finder = createFinder();
+  const addDeps = (paseo: PaseoApi): AddDeps => ({
+    exec: realExec,
+    home: homedir(),
+    platform: process.platform,
+    issue: (url) => readStartIssue(realExec, url),
+    projectRoots: async () => (await paseo.projects.list()).projects.map((p) => p.projectRootPath),
+    open: async (dir) => {
+      await paseo.workspaces.open({ cwd: dir });
+    },
+    lastParent: async () => {
+      const state = await addFolder.read();
+      return state.status === "ready" ? state.values.lastParent : null;
+    },
+  });
+  server.handle(addOptionsRpc, async ({ url }, { paseo }) => addOptions(url, addDeps(paseo)));
+  server.handle(foldersRpc, async ({ dir }) => listFolders(dir, homedir()));
+  server.handle(addRpc, async (input, { paseo }) => add(input, addDeps(paseo)));
+  server.handle(finderRpc, async (input, { paseo }) => finder(input, addDeps(paseo)));
   return () => {};
 }
