@@ -27,6 +27,18 @@ type AgentPage = {
   pageInfo: { hasMore: boolean; nextCursor: string | null };
 };
 
+/**
+ * One page of the daemon's agent list. Background agents count too: Paseo leaves them out
+ * unless asked, and an agent on an issue may run in the background.
+ */
+export function agentListOptions(cursor: string | undefined) {
+  return {
+    includeBackground: true,
+    filter: { includeBackground: true },
+    page: cursor === undefined ? { limit: 200 } : { limit: 200, cursor },
+  };
+}
+
 /** Every agent the daemon lists, following its pages. */
 export async function readAgents(listPage: (cursor: string | undefined) => Promise<AgentPage>): Promise<AgentInfo[]> {
   const agents: AgentInfo[] = [];

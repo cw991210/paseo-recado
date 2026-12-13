@@ -7,6 +7,8 @@ export const ASSIGNED_QUERY = "is:issue is:open assignee:@me";
 export const SEARCH_CAP = 1000;
 
 const PAGE_TIMEOUT_MS = 30_000;
+// Paseo gives a plugin RPC 60 seconds; the whole search, every page, must end well before that.
+const SEARCH_BUDGET_MS = 45_000;
 
 const SEARCH_QUERY = `query($q: String!, $after: String) {
   search(type: ISSUE, query: $q, first: 100, after: $after) {
@@ -39,21 +41,32 @@ class Failure extends Error {
   }
 }
 
+type SearchOptions = { now?: () => number; budgetMs?: number };
+
 /** Every open issue assigned to the user `gh` is signed in as, following pagination. */
-export async function searchAssignedIssues(exec: Exec): Promise<SearchResult> {
+export async function searchAssignedIssues(exec: Exec, opts: SearchOptions = {}): Promise<SearchResult> {
+  const now = opts.now ?? Date.now;
+  const deadline = now() + (opts.budgetMs ?? SEARCH_BUDGET_MS);
   const issues: Issue[] = [];
+  const seen = new Set<string>();
   let after: string | null = null;
   let total = 0;
   try {
     do {
-      const page = await searchPage(exec, after);
+      const left = deadline - now();
+      if (left <= 0) throw new Failure("github_error", "search took too long");
+      const page = await searchPage(exec, after, Math.min(PAGE_TIMEOUT_MS, left));
       issues.push(...page.issues);
       total = page.total;
+      if (page.next !== null) {
+        if (seen.has(page.next)) throw new Failure("github_error", "repeated page cursor");
+        seen.add(page.next);
+      }
       after = page.next;
     } while (after !== null);
   } catch (error) {
     if (error instanceof Failure) {
-      // Never log gh's stdout: it holds issue titles. The reason is written here.
+      // Log only reasons written here: gh's stdout holds issue titles, its stderr may name repositories.
       if (error.failure === "github_error") console.error(`[recado] GitHub search failed: ${error.message}`);
       return { ok: false, failure: error.failure };
     }
@@ -62,17 +75,17 @@ export async function searchAssignedIssues(exec: Exec): Promise<SearchResult> {
   return { ok: true, issues, total, capped: total > SEARCH_CAP };
 }
 
-async function searchPage(exec: Exec, after: string | null) {
+async function searchPage(exec: Exec, after: string | null, timeoutMs: number) {
   // -f passes raw strings; -F would read a value starting with "@" as a file name.
   const args = ["api", "graphql", "-f", `query=${SEARCH_QUERY}`, "-f", `q=${ASSIGNED_QUERY}`];
   if (after !== null) args.push("-f", `after=${after}`);
   let result: ExecResult;
   try {
-    result = await exec("gh", args, { timeoutMs: PAGE_TIMEOUT_MS });
+    result = await exec("gh", args, { timeoutMs });
   } catch (error) {
     const code = (error as { code?: unknown }).code;
     if (code === "ENOENT") throw new Failure("gh_missing", "gh not found");
-    throw new Failure("github_error", `gh did not finish (${String(code ?? "unknown")})`);
+    throw new Failure("github_error", `gh did not finish (${typeof code === "string" ? code.slice(0, 40) : "unknown"})`);
   }
   const body = parse(result.stdout);
   const errorTypes = graphqlErrorTypes(body);
@@ -84,7 +97,7 @@ async function searchPage(exec: Exec, after: string | null) {
       throw new Failure("rate_limited", "rate limited");
     }
     const reason = errorTypes.length > 0 ? `GraphQL errors: ${errorTypes.join(", ")}` : `exit ${result.code}`;
-    throw new Failure("github_error", `${reason}; ${firstLine(result.stderr)}`);
+    throw new Failure("github_error", reason);
   }
   return readPage(body);
 }
@@ -100,11 +113,9 @@ function parse(stdout: string): unknown {
 function graphqlErrorTypes(body: unknown): string[] {
   const errors = (body as { errors?: unknown } | undefined)?.errors;
   if (!Array.isArray(errors)) return [];
-  return [...new Set(errors.map((e) => String((e as { type?: unknown } | null)?.type ?? "UNKNOWN")))].sort();
-}
-
-function firstLine(text: string): string {
-  return text.split("\n")[0]?.slice(0, 200) ?? "";
+  // Types are GitHub's fixed codes (RATE_LIMITED, NOT_FOUND …); keep only that shape for the log.
+  const types = errors.map((e) => String((e as { type?: unknown } | null)?.type ?? "UNKNOWN"));
+  return [...new Set(types.map((t) => (/^[A-Z_]{1,40}$/.test(t) ? t : "OTHER")))].sort();
 }
 
 type RawNode = {
@@ -125,7 +136,8 @@ function readPage(body: unknown): { issues: Issue[]; total: number; next: string
     const issues = search.nodes
       .filter((n): n is RawNode => n !== null && typeof n === "object" && n.__typename === "Issue")
       .map(toIssue);
-    const next = search.pageInfo.hasNextPage && search.pageInfo.endCursor ? search.pageInfo.endCursor : null;
+    if (search.pageInfo.hasNextPage && !search.pageInfo.endCursor) throw new TypeError("next page without cursor");
+    const next = search.pageInfo.hasNextPage ? search.pageInfo.endCursor : null;
     return { issues, total: search.issueCount, next };
   } catch {
     throw new Failure("github_error", "unexpected response");

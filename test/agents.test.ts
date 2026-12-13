@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type AgentInfo, agentCounts, readAgents } from "../server/agents";
+import { type AgentInfo, agentCounts, agentListOptions, readAgents } from "../server/agents";
 
 function agent(over: Partial<AgentInfo> & { id: string }): AgentInfo {
   return { title: null, archivedAt: null, labels: {}, ...over };
@@ -83,5 +83,12 @@ describe("readAgents", () => {
       return { entries: [], pageInfo: { hasMore: true, nextCursor: null } };
     });
     expect(calls).toBe(1);
+  });
+});
+
+describe("agentListOptions", () => {
+  test("asks for background agents too, one page at a time", () => {
+    expect(agentListOptions(undefined)).toEqual({ includeBackground: true, filter: { includeBackground: true }, page: { limit: 200 } });
+    expect(agentListOptions("N1")).toEqual({ includeBackground: true, filter: { includeBackground: true }, page: { limit: 200, cursor: "N1" } });
   });
 });

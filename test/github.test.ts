@@ -165,6 +165,45 @@ describe("searchAssignedIssues", () => {
     log.mockRestore();
   });
 
+  test("hasNextPage without a cursor is github_error, not a short list", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { exec } = fakeExec([ok(page([node(1)], null, 200).replace('"hasNextPage":false', '"hasNextPage":true'))]);
+    expect(await searchAssignedIssues(exec)).toEqual({ ok: false, failure: "github_error" });
+    log.mockRestore();
+  });
+
+  test("a repeated cursor is github_error, not an endless loop", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { exec, calls } = fakeExec([ok(page([node(1)], "SAME", 3)), ok(page([node(2)], "SAME", 3))]);
+    expect(await searchAssignedIssues(exec)).toEqual({ ok: false, failure: "github_error" });
+    expect(calls).toHaveLength(2);
+    log.mockRestore();
+  });
+
+  test("gh stderr and stdout never reach the log", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { exec } = fakeExec([fail(1, "could not resolve octo-org/SECRET-REPO", "SECRET-OUT")]);
+    await searchAssignedIssues(exec);
+    expect(log).toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/SECRET/);
+    log.mockRestore();
+  });
+
+  test("the whole search stays inside one time budget", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let clock = 0;
+    const timeouts: (number | undefined)[] = [];
+    const exec: Exec = async (_cmd, _args, opts) => {
+      timeouts.push(opts?.timeoutMs);
+      clock += 20_000;
+      return ok(page([node(timeouts.length)], `C${timeouts.length}`, 1000));
+    };
+    const result = await searchAssignedIssues(exec, { now: () => clock, budgetMs: 45_000 });
+    expect(result).toEqual({ ok: false, failure: "github_error" });
+    expect(timeouts).toEqual([30_000, 25_000, 5_000]);
+    log.mockRestore();
+  });
+
   test("a thrown non-ENOENT error is github_error", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { exec } = fakeExec([Object.assign(new Error("timed out"), { code: "ETIMEDOUT" })]);

@@ -29,7 +29,7 @@ export function Home({ theme }: PluginScreenProps) {
   const refresh = <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={p.muted} colors={[p.accent]} />;
 
   let body;
-  if (query.data) body = <BoardView board={query.data} p={p} />;
+  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} p={p} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
@@ -42,26 +42,48 @@ export function Home({ theme }: PluginScreenProps) {
   );
 }
 
-function BoardView({ board, p }: { board: Board; p: Palette }) {
+function BoardView({ board, stale, p }: { board: Board; stale: boolean; p: Palette }) {
+  const staleNote = stale ? (
+    <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
+      Could not refresh. This list may be out of date; pull to try again.
+    </Text>
+  ) : null;
   if (!board.ok) return <FailureNotice failure={board.failure} p={p} />;
+  const cappedNote = board.capped ? (
+    <Text style={{ color: p.warning, fontSize: p.fontSize.sm }}>
+      Showing the first 1,000 of {board.total.toLocaleString("en-US")} issues. GitHub search returns no more.
+    </Text>
+  ) : null;
   if (board.shown === 0) {
-    return <Notice p={p} icon="Inbox" title="No open issues assigned to you" body="Issues assigned to you on GitHub show up here, grouped by status." />;
+    // Open issues with status Done are left out, so "none shown" is not always "none assigned".
+    const allDone = board.total > 0;
+    return (
+      <View style={{ flex: 1 }}>
+        {staleNote}
+        <Notice
+          p={p}
+          icon="Inbox"
+          title={allDone ? "Nothing to show" : "No open issues assigned to you"}
+          body={allDone ? "Your open assigned issues all have status Done, which Recado leaves out." : "Issues assigned to you on GitHub show up here, grouped by status."}
+        />
+        {cappedNote ? <View style={{ paddingHorizontal: 16, alignItems: "center" }}>{cappedNote}</View> : null}
+      </View>
+    );
   }
   return (
-    <View style={{ paddingHorizontal: 16, gap: 20 }}>
-      <View style={{ gap: 6, paddingTop: 10 }}>
-        <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
-          {board.shown} open · <UpdatedAt iso={board.fetchedAt} />
-        </Text>
-        {board.capped ? (
-          <Text style={{ color: p.warning, fontSize: p.fontSize.sm }}>
-            Showing the first 1,000 of {board.total.toLocaleString("en-US")} issues. GitHub search returns no more.
+    <View style={{ gap: 20 }}>
+      {staleNote}
+      <View style={{ paddingHorizontal: 16, gap: 20 }}>
+        <View style={{ gap: 6, paddingTop: stale ? 0 : 10 }}>
+          <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
+            {board.shown} open · <UpdatedAt iso={board.fetchedAt} />
           </Text>
-        ) : null}
+          {cappedNote}
+        </View>
+        {board.groups.map((group) => (
+          <Group key={group.key} group={group} counts={board.agentCounts} p={p} />
+        ))}
       </View>
-      {board.groups.map((group) => (
-        <Group key={group.key} group={group} counts={board.agentCounts} p={p} />
-      ))}
     </View>
   );
 }

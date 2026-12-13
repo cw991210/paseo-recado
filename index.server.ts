@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { readAgents } from "./server/agents";
+import { agentListOptions, readAgents } from "./server/agents";
 import { readBoard } from "./server/board";
 import { realExec } from "./server/exec";
 import { searchAssignedIssues } from "./server/github";
@@ -9,7 +9,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(boardRpc, async (_input, { paseo }) =>
     readBoard({
       search: () => searchAssignedIssues(realExec),
-      listAgents: () => readAgents((cursor) => paseo.agents.list({ page: { limit: 200, cursor } })),
+      listAgents: () => readAgents((cursor) => paseo.agents.list(agentListOptions(cursor))),
       now: () => new Date(),
     }),
   );

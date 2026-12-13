@@ -35,12 +35,13 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" })], total: 1, capped: false }),
       listAgents: async () => {
-        throw new Error("daemon busy");
+        throw new Error("daemon busy SECRET-DETAIL");
       },
       now: () => NOW,
     });
     expect(board).toMatchObject({ ok: true, shown: 1, agentCounts: {} });
     expect(log).toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain("SECRET-DETAIL");
     log.mockRestore();
   });
 

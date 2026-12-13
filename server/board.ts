@@ -14,7 +14,8 @@ export async function readBoard(deps: BoardDeps): Promise<Board> {
     deps.search(),
     // Agent counts are extra: without them the issues still show.
     deps.listAgents().catch((error: unknown) => {
-      console.error(`[recado] Could not list Paseo agents: ${error instanceof Error ? error.message : String(error)}`);
+      // The error's text may carry agent titles or paths; log only its kind.
+      console.error(`[recado] Could not list Paseo agents (${error instanceof Error ? error.name : typeof error})`);
       return [] as AgentInfo[];
     }),
   ]);
