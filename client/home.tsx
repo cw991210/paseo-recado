@@ -1,7 +1,7 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow } from "../shared/board";
 import type { Issue, StatusGroup } from "../shared/issues";
@@ -10,6 +10,7 @@ import { IssuePage } from "./issue-page";
 import { StartScreen } from "./start";
 import { type Palette, palette } from "./palette";
 import { relative } from "./time";
+import { WaitingBanner } from "./waiting-banner";
 
 // As the web app: the list refreshes every minute.
 export const REFRESH_MS = 60_000;
@@ -60,8 +61,22 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
     };
   }
 
+  // Agent items need the host's agent navigation; without it they are left out.
+  const waiting = query.data ? query.data.waiting.filter((w) => navigation || w.agentId === null) : [];
+  const banner = waiting.length === 0 ? null : (
+    <WaitingBanner
+      items={waiting}
+      p={p}
+      openAgent={(agentId) => navigation?.openAgent({ agentId, serverId: host.id })}
+      openIssue={(url) => {
+        const issue = board ? findIssue(board, url) : null;
+        if (issue) setOpened(issue);
+      }}
+    />
+  );
+
   let body;
-  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} p={p} selected={opened?.url ?? null} onOpen={setOpened} />;
+  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} banner={banner} p={p} selected={opened?.url ?? null} onOpen={setOpened} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
@@ -136,13 +151,21 @@ function findIssue(board: Extract<Board, { ok: true }>, url: string): Issue | nu
 
 type Select = { selected: string | null; onOpen(issue: Issue): void };
 
-function BoardView({ board, stale, p, selected, onOpen }: { board: Board; stale: boolean; p: Palette } & Select) {
+function BoardView({ board, stale, banner, p, selected, onOpen }: { board: Board; stale: boolean; banner: ReactNode; p: Palette } & Select) {
   const staleNote = stale ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
       Could not refresh. This list may be out of date; pull to try again.
     </Text>
   ) : null;
-  if (!board.ok) return <FailureNotice failure={board.failure} p={p} />;
+  const top = banner ? <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>{banner}</View> : null;
+  if (!board.ok) {
+    return (
+      <View style={{ flex: 1 }}>
+        {top}
+        <FailureNotice failure={board.failure} p={p} />
+      </View>
+    );
+  }
   const cappedNote = board.capped ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm }}>
       Showing the first 1,000 of {board.total.toLocaleString("en-US")} issues. GitHub search returns no more.
@@ -154,6 +177,7 @@ function BoardView({ board, stale, p, selected, onOpen }: { board: Board; stale:
     return (
       <View style={{ flex: 1 }}>
         {staleNote}
+        {top}
         <Notice
           p={p}
           icon="Inbox"
@@ -174,6 +198,7 @@ function BoardView({ board, stale, p, selected, onOpen }: { board: Board; stale:
           </Text>
           {cappedNote}
         </View>
+        {banner}
         {board.groups.map((group) => (
           <Group key={group.key} group={group} agents={board.agents} p={p} selected={selected} onOpen={onOpen} />
         ))}

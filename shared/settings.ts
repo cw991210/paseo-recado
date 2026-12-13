@@ -1,12 +1,19 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { DEFAULT_WAITING_LABEL } from "./waiting";
 
-/** The user's own skill list, in the order the start form offers it. Empty until they add one. */
+/**
+ * The user's own skill list, in the order the start form offers it (empty until they add one),
+ * and the label that puts an issue in Waiting on you.
+ */
 export const recadoSettings = defineSettings({
   id: "settings",
   scope: "host",
   version: 1,
-  schema: z.object({ skills: z.array(z.string()).default([]) }),
+  schema: z.object({
+    skills: z.array(z.string()).default([]),
+    waitingLabel: z.string().default(DEFAULT_WAITING_LABEL),
+  }),
 });
 
 export const LastStartSchema = z.object({

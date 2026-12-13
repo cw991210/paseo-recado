@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { type AgentInfo, agentListOptions, agentsByIssue, readAgents } from "../server/agents";
 
 function agent(over: Partial<AgentInfo> & { id: string }): AgentInfo {
-  return { title: null, archivedAt: null, labels: {}, status: "idle", updatedAt: "2026-01-01T00:00:00Z", waiting: false, ...over };
+  return { title: null, archivedAt: null, labels: {}, status: "idle", updatedAt: "2026-01-01T00:00:00Z", pending: [], ...over };
 }
 const label = (url: string) => ({ issue: url });
 const counts = (agents: AgentInfo[]) => Object.fromEntries(Object.entries(agentsByIssue(agents)).map(([k, v]) => [k, v.length]));
@@ -58,7 +58,7 @@ describe("agentsByIssue rows", () => {
     const url = "https://github.com/octo-org/widgets/issues/1";
     const rows = agentsByIssue([
       agent({ id: "old", title: "Old", status: "idle", updatedAt: "2026-01-01T00:00:00Z", labels: label(url) }),
-      agent({ id: "new", title: null, status: "running", updatedAt: "2026-01-03T00:00:00Z", waiting: true, labels: label(url) }),
+      agent({ id: "new", title: null, status: "running", updatedAt: "2026-01-03T00:00:00Z", pending: [{ id: "r", name: "Bash", kind: "tool", title: null, question: null }], labels: label(url) }),
     ]);
     expect(rows[url]).toEqual([
       { id: "new", title: null, status: "waiting", updatedAt: "2026-01-03T00:00:00Z" },
@@ -72,7 +72,7 @@ describe("readAgents", () => {
     const cursors: (string | undefined)[] = [];
     const pages = [
       {
-        entries: [{ agent: { id: "a", title: "One", archivedAt: null, labels: { issue: "u1" }, status: "running", updatedAt: "2026-01-02T00:00:00Z", pendingPermissions: [{}], extra: 1 } }],
+        entries: [{ agent: { id: "a", title: "One", archivedAt: null, labels: { issue: "u1" }, status: "running", updatedAt: "2026-01-02T00:00:00Z", pendingPermissions: [{ id: "r1", name: "AskUserQuestion", kind: "question", input: { questions: [{ question: "Keep it?" }] } }, { id: "r2", name: "Bash", kind: "tool", title: "Run tests" }, { id: "r3", name: "Edit", input: { questions: "not a list" } }], extra: 1 } }],
         pageInfo: { hasMore: true, nextCursor: "N1" },
       },
       {
@@ -86,8 +86,14 @@ describe("readAgents", () => {
     });
     expect(cursors).toEqual([undefined, "N1"]);
     expect(agents).toEqual([
-      { id: "a", title: "One", archivedAt: null, labels: { issue: "u1" }, status: "running", updatedAt: "2026-01-02T00:00:00Z", waiting: true },
-      { id: "b", title: null, archivedAt: null, labels: {}, status: "unknown", updatedAt: null, waiting: false },
+      { id: "a", title: "One", archivedAt: null, labels: { issue: "u1" }, status: "running", updatedAt: "2026-01-02T00:00:00Z",
+        pending: [
+          { id: "r1", name: "AskUserQuestion", kind: "question", title: null, question: "Keep it?" },
+          { id: "r2", name: "Bash", kind: "tool", title: "Run tests", question: null },
+          { id: "r3", name: "Edit", kind: null, title: null, question: null },
+        ],
+      },
+      { id: "b", title: null, archivedAt: null, labels: {}, status: "unknown", updatedAt: null, pending: [] },
     ]);
   });
 

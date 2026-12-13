@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { StatusGroupSchema } from "./issues";
+import { WaitingItemSchema } from "./waiting";
 
 export const FailureSchema = z.enum(["gh_missing", "gh_signed_out", "rate_limited", "github_error"]);
 export type BoardFailure = z.infer<typeof FailureSchema>;
@@ -34,8 +35,11 @@ export const BoardSchema = z.discriminatedUnion("ok", [
     total: z.number().int(),
     capped: z.boolean(),
     fetchedAt: z.string(),
+    // Waiting on you: agent requests first, then issues with the waiting label.
+    waiting: z.array(WaitingItemSchema),
   }),
-  z.object({ ok: z.literal(false), failure: FailureSchema }),
+  // Without GitHub the waiting agents still show (their issues named from their labels).
+  z.object({ ok: z.literal(false), failure: FailureSchema, waiting: z.array(WaitingItemSchema) }),
 ]);
 export type Board = z.infer<typeof BoardSchema>;
 

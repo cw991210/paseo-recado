@@ -7,28 +7,50 @@ export type AgentInfo = {
   labels: Record<string, string>;
   status: string;
   updatedAt: string | null;
-  // The agent has a pending permission or question.
-  waiting: boolean;
+  // Pending permissions and questions, in Paseo's order.
+  pending: PendingRequest[];
 };
 
-
+export type PendingRequest = {
+  id: string;
+  // The tool asking, e.g. "AskUserQuestion" or "Bash".
+  name: string;
+  // Paseo's kind ("question", "tool", ...); null when Paseo gave none.
+  kind: string | null;
+  title: string | null;
+  // The first question's text, when the request carries AskUserQuestion's input.
+  question: string | null;
+};
 
 // The label agents carry for the issue they work on: issue=<issue url>.
 const ISSUE_LABEL = "issue";
-const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/i;
+// Owner: letters, digits, "-", and "_" (managed-user accounts). Repository: letters, digits,
+// ".", "_", "-", but not the path segments "." or "..".
+const ISSUE_URL = /^https:\/\/github\.com\/([A-Za-z0-9_-]+)\/(?!\.\.?\/)([A-Za-z0-9._-]+)\/issues\/(\d+)$/i;
+
+/** The issue an agent works on, from its issue=<url> label; null when missing or malformed. */
+export function issueOf(agent: AgentInfo): { url: string; repo: string; number: number } | null {
+  const url = agent.labels[ISSUE_LABEL];
+  const match = typeof url === "string" ? ISSUE_URL.exec(url) : null;
+  if (!match) return null;
+  const number = Number(match[3]);
+  // An out-of-range number would fail the board's schema and blank the whole list.
+  if (!Number.isSafeInteger(number) || number < 1) return null;
+  return { url, repo: `${match[1]}/${match[2]}`, number };
+}
 
 /** Unarchived agents per issue, newest first, keyed by the lower-cased issue URL. */
 export function agentsByIssue(agents: AgentInfo[]): Record<string, AgentRow[]> {
   const byIssue: Record<string, AgentRow[]> = {};
   for (const agent of agents) {
     if (agent.archivedAt) continue;
-    const url = agent.labels[ISSUE_LABEL];
-    if (typeof url !== "string" || !ISSUE_URL.test(url)) continue;
-    const key = url.toLowerCase();
+    const issue = issueOf(agent);
+    if (!issue) continue;
+    const key = issue.url.toLowerCase();
     (byIssue[key] ??= []).push({
       id: agent.id,
       title: agent.title,
-      status: agent.waiting ? "waiting" : agent.status,
+      status: agent.pending.length > 0 ? "waiting" : agent.status,
       updatedAt: agent.updatedAt,
     });
   }
@@ -45,7 +67,7 @@ type AgentPage = {
       labels?: Record<string, string>;
       status?: string;
       updatedAt?: string | null;
-      pendingPermissions?: unknown[];
+      pendingPermissions?: RawRequest[];
     };
   }[];
   pageInfo: { hasMore: boolean; nextCursor: string | null };
@@ -77,10 +99,31 @@ export async function readAgents(listPage: (cursor: string | undefined) => Promi
         labels: agent.labels ?? {},
         status: agent.status ?? "unknown",
         updatedAt: agent.updatedAt ?? null,
-        waiting: (agent.pendingPermissions?.length ?? 0) > 0,
+        pending: (agent.pendingPermissions ?? []).map(toPending),
       });
     }
     cursor = page.pageInfo.hasMore && page.pageInfo.nextCursor ? page.pageInfo.nextCursor : undefined;
   } while (cursor !== undefined);
   return agents;
+}
+
+type RawRequest = { id?: string; name?: string; kind?: string; title?: string; input?: Record<string, unknown> };
+
+function toPending(request: RawRequest, index: number): PendingRequest {
+  return {
+    id: request.id ?? String(index),
+    name: request.name ?? "unknown",
+    kind: request.kind ?? null,
+    title: request.title ?? null,
+    question: firstQuestion(request.input),
+  };
+}
+
+function firstQuestion(input: Record<string, unknown> | undefined): string | null {
+  const questions = input?.questions;
+  if (!Array.isArray(questions)) return null;
+  const first: unknown = questions[0];
+  if (typeof first !== "object" || first === null) return null;
+  const text = (first as { question?: unknown }).question;
+  return typeof text === "string" && text.trim() !== "" ? text : null;
 }
