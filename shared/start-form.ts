@@ -44,6 +44,17 @@ export function openOn(catalog: Catalog, last: Choice | null, skills: string[]):
   return { summary: false, choice: { ...moved, mode } };
 }
 
+/**
+ * Whether the start screen may open now. It opens at once when every provider is read, or when the
+ * remembered choice is already offered; otherwise after a short wait (`waited`) with the providers
+ * read so far, since the rest arrive before the user taps Start.
+ */
+export function canOpen(catalog: Catalog, last: Choice | null, skills: string[], waited: boolean): boolean {
+  if (catalog.ready) return true;
+  if (catalog.providers.every((p) => p.models.length === 0)) return false;
+  return waited || openOn(catalog, last, skills)?.summary === true;
+}
+
 /** Adds a skill to the settings list: trimmed, without a leading slash, once. */
 export function addSkill(skills: string[], raw: string): { ok: true; skills: string[] } | { ok: false; reason: "invalid" | "duplicate" } {
   const name = raw.trim().replace(/^\//, "");

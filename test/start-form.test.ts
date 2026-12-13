@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Catalog } from "../shared/catalog";
-import { addSkill, firstChoice, openOn, pickModel } from "../shared/start-form";
+import { addSkill, canOpen, firstChoice, openOn, pickModel } from "../shared/start-form";
 
 const CATALOG: Catalog = {
   ready: true,
@@ -93,5 +93,24 @@ describe("openOn review fixes", () => {
     const only = { ready: true, providers: [{ ...CATALOG.providers[1], modes: [{ id: "auto", label: "Auto", fullAccess: false }, { id: "full-access", label: "Full", fullAccess: true }], defaultMode: "auto" }] };
     const got = openOn(only, { skills: [], model: "gone/x", effort: null, mode: "full-access" }, []);
     expect(got?.choice.mode).toBe("auto");
+  });
+});
+
+describe("canOpen", () => {
+  const partial = { ...CATALOG, ready: false };
+  const last = { skills: [], model: "claude/opus", effort: "high", mode: "default" };
+  test("opens at once when every provider is read", () => {
+    expect(canOpen(CATALOG, null, [], false)).toBe(true);
+  });
+  test("opens at once on a half-read list when the remembered choice is already offered", () => {
+    expect(canOpen(partial, last, [], false)).toBe(true);
+    expect(canOpen(partial, { ...last, model: "gone/x" }, [], false)).toBe(false);
+  });
+  test("otherwise waits briefly, then opens with what was read", () => {
+    expect(canOpen(partial, null, [], false)).toBe(false);
+    expect(canOpen(partial, null, [], true)).toBe(true);
+  });
+  test("a half-read list with nothing in it keeps waiting", () => {
+    expect(canOpen({ ready: false, providers: [] }, null, [], true)).toBe(false);
   });
 });
