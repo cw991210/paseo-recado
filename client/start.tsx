@@ -16,9 +16,9 @@ export const START_ACTION = "start";
 export const START_SCOPE = "recado.start";
 
 // While Paseo is still discovering providers, ask again this often.
-const CATALOG_RETRY_MS = 1_000;
+const CATALOG_RETRY_MS = 500;
 // How long the screen waits for the remaining providers before opening with those read so far.
-const OPEN_WAIT_MS = 1_500;
+const OPEN_WAIT_MS = 1_000;
 
 const ERRORS: Record<StartError, string> = {
   issue_not_found: "This issue is no longer open and assigned to you on GitHub.",
