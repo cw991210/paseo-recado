@@ -1,0 +1,9 @@
+{
+  "id": "recado",
+  "name": "Recado",
+  "description": "Your assigned GitHub issues, by status, in Paseo on your phone",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.21.1"
+  }
+}
