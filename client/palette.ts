@@ -9,6 +9,8 @@ export type Palette = {
   fg: string;
   muted: string;
   accent: string;
+  // Text and icons on an accent background.
+  accentFg: string;
   warning: string;
   success: string;
   dark: boolean;
@@ -33,6 +35,7 @@ export function palette(theme: Theme): Palette {
     fg: c.foreground,
     muted: c.foregroundMuted,
     accent: c.accent,
+    accentFg: c.accentForeground,
     warning: c.statusWarning,
     success: c.statusSuccess,
     dark: luminance(c.surface0) < 0.4,

@@ -108,3 +108,15 @@ test("a folder with no origin is not a failure", async () => {
   const { exec } = fakeGit({ "/work/plain": null });
   expect((await projectRepos([{ id: "a", name: "a", dir: "/work/plain" }], exec)).incomplete).toBe(false);
 });
+
+test("a git error other than 'no origin' or 'not a checkout' leaves the folder unknown", async () => {
+  const exec: Exec = async (_c, args) => {
+    const dir = args[args.indexOf("-C") + 1];
+    if (dir === "/work/plain") return { code: 128, stdout: "", stderr: "fatal: not a git repository (or any of the parent directories): .git" };
+    if (dir === "/work/gone") return { code: 128, stdout: "", stderr: "fatal: cannot change to '/work/gone': No such file or directory" };
+    return { code: 128, stdout: "", stderr: "fatal: detected dubious ownership in repository at '/work/locked'" };
+  };
+  const ok = await projectRepos([{ id: "a", name: "a", dir: "/work/plain" }, { id: "b", name: "b", dir: "/work/gone" }], exec);
+  expect(ok.incomplete).toBe(false);
+  expect((await projectRepos([{ id: "c", name: "c", dir: "/work/locked" }], exec)).incomplete).toBe(true);
+});

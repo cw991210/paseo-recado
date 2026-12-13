@@ -1,0 +1,1304 @@
+{
+ "entries": [
+  {
+   "provider": "claude",
+   "status": "ready",
+   "enabled": true,
+   "label": "Claude",
+   "defaultModeId": "auto",
+   "models": [
+    {
+     "provider": "claude",
+     "id": "claude-opus-5-5",
+     "label": "Opus 5.5",
+     "isDefault": true,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-5",
+     "label": "Opus 5",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-fable-5-2",
+     "label": "Fable 5.2",
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-fable-5-1",
+     "label": "Fable 5.1",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-fable-5",
+     "label": "Fable 5",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-fable-5[1m]",
+     "label": "Fable 5",
+     "legacy": true,
+     "isSelectable": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-4-8[1m]",
+     "label": "Opus 4.8 1M",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-4-8",
+     "label": "Opus 4.8",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-sonnet-5-5",
+     "label": "Sonnet 5.5",
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-sonnet-5",
+     "label": "Sonnet 5",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-sonnet-5[1m]",
+     "label": "Sonnet 5 1M",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-4-7[1m]",
+     "label": "Opus 4.7 1M",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-4-7",
+     "label": "Opus 4.7",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-4-6[1m]",
+     "label": "Opus 4.6 1M",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-opus-4-6",
+     "label": "Opus 4.6",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-sonnet-4-6[1m]",
+     "label": "Sonnet 4.6 1M",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-sonnet-4-6",
+     "label": "Sonnet 4.6",
+     "legacy": true,
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High",
+       "isDefault": true
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-haiku-5-5",
+     "label": "Haiku 5.5",
+     "thinkingOptions": [
+      {
+       "id": "off",
+       "label": "Off"
+      },
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra High",
+       "metadata": {
+        "replacesThinkingOptionId": "ultracode"
+       }
+      },
+      {
+       "id": "max",
+       "label": "Max"
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "claude",
+     "id": "claude-haiku-4-5",
+     "label": "Haiku 4.5",
+     "legacy": true
+    }
+   ],
+   "modes": [
+    {
+     "id": "plan",
+     "label": "Plan Mode",
+     "colorTier": "planning"
+    },
+    {
+     "id": "default",
+     "label": "Always Ask",
+     "colorTier": "safe"
+    },
+    {
+     "id": "acceptEdits",
+     "label": "Accept File Edits",
+     "colorTier": "moderate"
+    },
+    {
+     "id": "auto",
+     "label": "Auto mode",
+     "colorTier": "moderate"
+    },
+    {
+     "id": "bypassPermissions",
+     "label": "Bypass",
+     "colorTier": "dangerous",
+     "isUnattended": true
+    }
+   ]
+  },
+  {
+   "provider": "codex",
+   "status": "ready",
+   "enabled": true,
+   "label": "Codex",
+   "defaultModeId": "auto-review",
+   "shownModels": [
+    "gpt-6.3-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
+    "gpt-6-luna"
+   ],
+   "models": [
+    {
+     "provider": "codex",
+     "id": "gpt-6.3-astra",
+     "label": "GPT-6.3-Astra",
+     "isDefault": true,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      },
+      {
+       "id": "persistent",
+       "label": "persistent",
+       "description": "Keep working on long-running tasks",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6.2-sol",
+     "label": "GPT-6.2-Sol",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6.2-astra",
+     "label": "GPT-6.2-Astra",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6.1-terra",
+     "label": "GPT-6.1 Terra",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6.1-sol",
+     "label": "GPT-6.1-Sol",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6-astra",
+     "label": "GPT-6-Astra",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6-sol",
+     "label": "GPT-6-Sol",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      },
+      {
+       "id": "ultra",
+       "label": "ultra",
+       "description": "Maximum reasoning with automatic task delegation",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-6-luna",
+     "label": "GPT-6-Luna",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "codex",
+     "id": "gpt-5.6-luna",
+     "label": "GPT-5.6-Luna",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "low",
+       "description": "Fast responses with lighter reasoning",
+       "isDefault": false
+      },
+      {
+       "id": "medium",
+       "label": "medium",
+       "description": "Balances speed and reasoning depth for everyday tasks",
+       "isDefault": true
+      },
+      {
+       "id": "high",
+       "label": "high",
+       "description": "Greater reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "xhigh",
+       "label": "xhigh",
+       "description": "Extra high reasoning depth for complex problems",
+       "isDefault": false
+      },
+      {
+       "id": "max",
+       "label": "max",
+       "description": "Maximum reasoning depth for the hardest problems",
+       "isDefault": false
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    }
+   ],
+   "modes": [
+    {
+     "id": "auto",
+     "label": "Default Permissions",
+     "colorTier": "moderate"
+    },
+    {
+     "id": "auto-review",
+     "label": "Auto-review",
+     "colorTier": "moderate"
+    },
+    {
+     "id": "full-access",
+     "label": "Full Access",
+     "colorTier": "dangerous",
+     "isUnattended": true
+    }
+   ]
+  },
+  {
+   "provider": "copilot",
+   "status": "unavailable",
+   "enabled": true,
+   "label": "Copilot",
+   "defaultModeId": "https://agentclientprotocol.com/protocol/session-modes#agent",
+   "models": [],
+   "modes": []
+  },
+  {
+   "provider": "opencode",
+   "status": "unavailable",
+   "enabled": true,
+   "label": "OpenCode",
+   "defaultModeId": null,
+   "models": [],
+   "modes": []
+  },
+  {
+   "provider": "pi",
+   "status": "unavailable",
+   "enabled": true,
+   "label": "Pi",
+   "defaultModeId": null,
+   "models": [],
+   "modes": []
+  },
+  {
+   "provider": "omp",
+   "status": "unavailable",
+   "enabled": false,
+   "label": "Oh My Pi",
+   "defaultModeId": "full",
+   "models": [],
+   "modes": []
+  },
+  {
+   "provider": "antigravity",
+   "status": "ready",
+   "enabled": true,
+   "label": "Antigravity",
+   "defaultModeId": "full-access",
+   "models": [
+    {
+     "provider": "antigravity",
+     "id": "gemini-4-neon",
+     "label": "Gemini 4 Neon",
+     "isDefault": true,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "antigravity",
+     "id": "gemini-4-carbon",
+     "label": "Gemini 4 Carbon",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "antigravity",
+     "id": "gemini-4-hydrogen",
+     "label": "Gemini 4 Hydrogen",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High"
+      },
+      {
+       "id": "xhigh",
+       "label": "Extra"
+      }
+     ],
+     "defaultThinkingOptionId": "high"
+    },
+    {
+     "provider": "antigravity",
+     "id": "gemini-pro-orchestrator-neon",
+     "label": "Orchestrator (Neon)",
+     "isDefault": false,
+     "thinkingOptions": []
+    },
+    {
+     "provider": "antigravity",
+     "id": "gemini-pro-orchestrator",
+     "label": "Orchestrator (Carbon)",
+     "isDefault": false,
+     "thinkingOptions": []
+    },
+    {
+     "provider": "antigravity",
+     "id": "gemini-pro-orchestrator-argon",
+     "label": "Orchestrator (Argon)",
+     "isDefault": false,
+     "thinkingOptions": []
+    },
+    {
+     "provider": "antigravity",
+     "id": "claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High"
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    },
+    {
+     "provider": "antigravity",
+     "id": "claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "isDefault": false,
+     "thinkingOptions": [
+      {
+       "id": "low",
+       "label": "Low"
+      },
+      {
+       "id": "medium",
+       "label": "Medium"
+      },
+      {
+       "id": "high",
+       "label": "High"
+      }
+     ],
+     "defaultThinkingOptionId": "medium"
+    }
+   ],
+   "modes": [
+    {
+     "id": "default",
+     "label": "Default"
+    },
+    {
+     "id": "accept-edits",
+     "label": "Accept edits"
+    },
+    {
+     "id": "auto",
+     "label": "Auto",
+     "isUnattended": false
+    },
+    {
+     "id": "plan",
+     "label": "Plan"
+    },
+    {
+     "id": "full-access",
+     "label": "Full access",
+     "colorTier": "dangerous",
+     "isUnattended": true
+    }
+   ]
+  },
+  {
+   "provider": "muse",
+   "status": "unavailable",
+   "enabled": true,
+   "label": "Muse Code",
+   "defaultModeId": null,
+   "models": [],
+   "modes": []
+  }
+ ]
+}

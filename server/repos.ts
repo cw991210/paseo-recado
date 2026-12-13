@@ -32,8 +32,11 @@ async function originRepo(dir: string, exec: Exec): Promise<Origin> {
       // Only the folder's own checkout counts: git never climbs into a checkout around it.
       env: { GIT_CEILING_DIRECTORIES: dirname(dir) },
     });
-    // A non-zero exit means no origin (or not a checkout): an answer, not a failure.
-    return { repo: result.code === 0 ? githubRepo(result.stdout) : null };
+    if (result.code === 0) return { repo: githubRepo(result.stdout) };
+    // No origin, not a checkout, or the folder is gone: an answer, not a failure.
+    if (result.code === 2 || /not a git repository|cannot change to/i.test(result.stderr)) return { repo: null };
+    // Any other git error (permissions, a damaged checkout): this folder's repository is unknown.
+    return "failed";
   } catch {
     // git missing, timed out or killed: this folder's repository is unknown.
     return "failed";

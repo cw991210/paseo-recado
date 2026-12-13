@@ -7,6 +7,7 @@ import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow
 import type { Issue, StatusGroup } from "../shared/issues";
 import { LabelDot, StatusGlyph } from "./glyphs";
 import { IssuePage } from "./issue-page";
+import { StartScreen } from "./start";
 import { type Palette, palette } from "./palette";
 import { relative } from "./time";
 
@@ -33,7 +34,17 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   };
   const refresh = <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={p.muted} colors={[p.accent]} />;
   // The issue last opened. When a refresh drops it from the list, the page keeps what was last seen.
-  const [opened, setOpened] = useState<Issue | null>(null);
+  const [opened, setOpenedState] = useState<Issue | null>(null);
+  // The start screen of the opened issue is showing, in place of its page.
+  const [starting, setStarting] = useState(false);
+  // Each start screen opened gets its own number, so a start that finishes late closes only the
+  // screen it came from.
+  const startScreen = useRef(0);
+  const setOpened = (issue: Issue | null) => {
+    setOpenedState(issue);
+    setStarting(false);
+    startScreen.current++;
+  };
   const board = query.data?.ok ? query.data : null;
   const current = opened && board ? findIssue(board, opened.url) : null;
   const seen = useRef<{ url: string; issue: Issue; agents: AgentRow[] | null; projects: ProjectRow[] | null } | null>(null);
@@ -59,7 +70,20 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
       {body}
     </ScrollView>
   );
-  const page = opened ? (
+  const page = opened && starting ? (
+    <StartScreen
+      key={`start:${opened.url}`}
+      issue={seen.current?.issue ?? opened}
+      projects={seen.current?.projects ?? null}
+      agents={seen.current?.agents?.length ?? null}
+      p={p}
+      onBack={() => setStarting(false)}
+      onStarted={((screen) => () => {
+        if (startScreen.current === screen) setStarting(false);
+        void query.refetch();
+      })(startScreen.current)}
+    />
+  ) : opened ? (
     <IssuePage
       key={opened.url}
       issue={seen.current?.issue ?? opened}
@@ -70,6 +94,10 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
       onBack={layout.compact ? () => setOpened(null) : undefined}
       openAgent={navigation ? (agentId) => navigation.openAgent({ agentId, serverId: host.id }) : undefined}
       onRefresh={() => query.refetch()}
+      onStart={() => {
+        startScreen.current++;
+        setStarting(true);
+      }}
     />
   ) : null;
 

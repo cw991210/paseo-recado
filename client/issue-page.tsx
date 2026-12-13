@@ -25,9 +25,11 @@ export type IssuePageProps = {
   // Opens an agent in Paseo; undefined on hosts without navigation.
   openAgent?: (agentId: string) => void;
   onRefresh: () => Promise<unknown>;
+  // Opens the start screen.
+  onStart(): void;
 };
 
-export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh }: IssuePageProps) {
+export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh, onStart }: IssuePageProps) {
   const readText = useRpc(issueTextRpc);
   const text = useQuery({
     queryKey: ["recado", "issue-text", issue.url],
@@ -63,7 +65,7 @@ export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAge
         <Agents agents={agents} p={p} openAgent={openAgent} />
         <Conversation state={text} p={p} onRetry={() => void text.refetch()} />
       </ScrollView>
-      <StartBar agents={agents?.length ?? 0} projects={projects} p={p} />
+      <StartBar agents={agents?.length ?? 0} projects={projects} dropped={dropped} p={p} onStart={onStart} />
     </View>
   );
 }
@@ -231,26 +233,41 @@ function Conversation({ state, p, onRetry }: { state: TextState; p: Palette; onR
   );
 }
 
-function StartBar({ agents, projects, p }: { agents: number; projects: ProjectRow[] | null; p: Palette }) {
-  // Starting comes with #64; until then the button only shows where it will be.
-  const note =
-    projects !== null && projects.length === 0
-      ? "This repository is not a project in Paseo. Add it in Paseo to start agents here."
-      : "Starting agents from Recado is not built yet.";
+function StartBar({ agents, projects, dropped, p, onStart }: { agents: number; projects: ProjectRow[] | null; dropped: boolean; p: Palette; onStart(): void }) {
+  const note = dropped
+    ? "This issue is no longer in your open list."
+    : projects === null
+      ? "Could not tell which Paseo project holds this repository. Pull to try again."
+      : projects.length === 0
+        ? "This repository is not a project in Paseo. Add it in Paseo to start agents here."
+        : null;
+  const disabled = note !== null;
   const label = agents ? "Start another agent" : "Start agent";
   return (
     // In the column under the scroll view, not floating over it, so large text never hides the last comment.
     <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 8, backgroundColor: p.bg, borderTopWidth: 1, borderTopColor: p.border }}>
-      <Text style={{ color: p.muted, fontSize: p.fontSize.sm, textAlign: "center" }}>{note}</Text>
+      {note ? <Text style={{ color: p.muted, fontSize: p.fontSize.sm, textAlign: "center" }}>{note}</Text> : null}
       <Pressable
-        disabled
+        disabled={disabled}
+        onPress={onStart}
         accessibilityRole="button"
-        accessibilityState={{ disabled: true }}
-        accessibilityLabel={`${label}, unavailable. ${note}`}
-        style={{ backgroundColor: p.raised, borderWidth: 1, borderColor: p.border, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}
+        accessibilityState={{ disabled }}
+        accessibilityLabel={disabled ? `${label}, unavailable. ${note}` : label}
+        style={({ pressed }) => ({
+          backgroundColor: disabled ? p.raised : p.accent,
+          borderWidth: disabled ? 1 : 0,
+          borderColor: p.border,
+          opacity: pressed ? 0.85 : 1,
+          borderRadius: 12,
+          minHeight: 48,
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: "row",
+          gap: 8,
+        })}
       >
-        <Icon name="Play" size={16} color={p.muted} />
-        <Text style={{ color: p.muted, fontSize: p.fontSize.lg, fontWeight: "600" }}>{label}</Text>
+        <Icon name="Play" size={16} color={disabled ? p.muted : p.accentFg} />
+        <Text style={{ color: disabled ? p.muted : p.accentFg, fontSize: p.fontSize.lg, fontWeight: "600" }}>{label}</Text>
       </Pressable>
     </View>
   );
