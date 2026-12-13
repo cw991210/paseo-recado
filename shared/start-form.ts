@@ -47,7 +47,7 @@ export function openOn(catalog: Catalog, last: Choice | null, skills: string[]):
 /**
  * Whether the start screen may open now. It opens at once when every provider is read, or when the
  * remembered choice is already offered; otherwise after a short wait (`waited`) with the providers
- * read so far, since the rest arrive before the user taps Start.
+ * read so far. The choice it opens on is the one on screen; a later, complete list does not swap it.
  */
 export function canOpen(catalog: Catalog, last: Choice | null, skills: string[], waited: boolean): boolean {
   if (catalog.ready) return true;

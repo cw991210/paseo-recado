@@ -68,24 +68,17 @@ export function StartScreen({ issue, projects, agents, p, onBack, onStarted }: S
   const skillList = settings.status === "ready" ? settings.values.skills : null;
   const remembered = last.status === "ready" ? last.values.last : last.status === "loading" ? undefined : null;
 
-  // The form opens as soon as it can (see canOpen). Opened on a half-read list, it opens again once
-  // every provider is read, so the default is the one the full list chooses; the form keeps the
-  // user's own changes (see StartForm).
+  // The form opens once, as soon as it can (see canOpen). A later, complete list never swaps the
+  // choice on screen: a swap could land during the tap on Start and start something unseen.
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), OPEN_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
-  const [form, setForm] = useState<{ summary: boolean; choice: Choice; partial: boolean } | null | undefined>(undefined);
+  const [form, setForm] = useState<{ summary: boolean; choice: Choice } | null | undefined>(undefined);
   useEffect(() => {
-    if (catalog === null || skillList === null || remembered === undefined) return;
-    if (form === undefined && canOpen(catalog, remembered, skillList, waited)) {
-      const opened = openOn(catalog, remembered, skillList);
-      setForm(opened && { ...opened, partial: !catalog.ready });
-    } else if (form?.partial && catalog.ready) {
-      const opened = openOn(catalog, remembered, skillList);
-      setForm(opened && { ...opened, partial: false });
-    }
+    if (form !== undefined || catalog === null || skillList === null || remembered === undefined) return;
+    if (canOpen(catalog, remembered, skillList, waited)) setForm(openOn(catalog, remembered, skillList));
   }, [form, catalog, skillList, remembered, waited]);
 
   const header = (
@@ -163,13 +156,6 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const toast = useToast();
   const [choice, setChoice] = useState(initial.choice);
   const [expanded, setExpanded] = useState(!initial.summary);
-  // Until the user changes the choice or opens the full form, a later, complete opening replaces it.
-  const touched = useRef(false);
-  useEffect(() => {
-    if (touched.current) return;
-    setChoice(initial.choice);
-    setExpanded(!initial.summary);
-  }, [initial]);
   const [extra, setExtra] = useState("");
   // The project, and whether the form picked it (the only one) or the user did.
   const [picked, setPicked] = useState<{ id: string; auto: boolean } | null>(projects?.length === 1 ? { id: projects[0].id, auto: true } : null);
@@ -212,7 +198,6 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const startLabel = confirming ? "Start another agent" : ["Start", modelLabel, effortLabel].filter(Boolean).join(" · ");
 
   const update = (next: Choice) => {
-    touched.current = true;
     setChoice(next);
     setConfirming(false);
     setError(null);
@@ -312,10 +297,7 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
             fullAccess={fullAccess}
             prompt={prompt}
             disabled={pending}
-            onChange={() => {
-              touched.current = true;
-              setExpanded(true);
-            }}
+            onChange={() => setExpanded(true)}
             p={p}
           />
         )}
