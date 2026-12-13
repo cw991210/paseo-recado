@@ -227,3 +227,13 @@ describe("readCatalog on a snapshot recorded from a real daemon", () => {
     expect(got.providers[2].defaultMode).toBe("default");
   });
 });
+
+test("a provider with no modes to pick whose default skips permission prompts is left out", async () => {
+  const c = await readCatalog(async () => ({
+    entries: [
+      entry({ provider: "wild", status: "ready", models: [{ provider: "wild", id: "m", label: "M" }], modes: [], defaultModeId: "yolo" }),
+      entry({ provider: "calm", status: "ready", models: [{ provider: "calm", id: "m", label: "M" }], modes: [], defaultModeId: "default" }),
+    ],
+  }));
+  expect(c.providers.map((p) => p.id)).toEqual(["calm"]);
+});

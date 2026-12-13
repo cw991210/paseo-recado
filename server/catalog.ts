@@ -32,6 +32,10 @@ function isFullAccess(mode: NonNullable<SnapshotEntry["modes"]>[number]): boolea
   return mode.isUnattended === true || mode.colorTier === "dangerous" || FULL_ACCESS_IDS.has(mode.id.toLowerCase());
 }
 
+function silentFullAccess(entry: SnapshotEntry): boolean {
+  return (entry.modes ?? []).length === 0 && FULL_ACCESS_IDS.has((entry.defaultModeId ?? "").toLowerCase());
+}
+
 function mapModel(providerId: string, raw: NonNullable<SnapshotEntry["models"]>[number], folded: boolean): Model {
   const efforts = (raw.thinkingOptions ?? []).map((o) => ({ id: o.id, label: o.label }));
   const defaultEffort = efforts.some((e) => e.id === raw.defaultThinkingOptionId) ? raw.defaultThinkingOptionId! : null;
@@ -73,7 +77,9 @@ export async function readCatalog(snapshot: () => Promise<Snapshot>): Promise<Ca
   const { entries } = await snapshot();
   const enabled = entries.filter((e) => e.enabled !== false);
   return {
-    providers: enabled.filter((e) => e.status === "ready").map(mapProvider),
+    // Without modes Recado sends none and the provider's default applies; when that default skips
+    // permission prompts, the provider is left out rather than started in it unasked.
+    providers: enabled.filter((e) => e.status === "ready" && !silentFullAccess(e)).map(mapProvider),
     ready: !enabled.some((e) => e.status === "loading"),
   };
 }
