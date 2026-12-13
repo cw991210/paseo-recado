@@ -1,29 +1,77 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PaseoApi } from "@getpaseo/client";
 import { agentListOptions, readAgents } from "./server/agents";
 import { readBoard } from "./server/board";
+import { readCatalog, type Snapshot } from "./server/catalog";
 import { realExec } from "./server/exec";
 import { searchAssignedIssues } from "./server/github";
 import { readIssueText } from "./server/issue-text";
 import { projectRepos } from "./server/repos";
+import { createStarter, type StartDeps } from "./server/start";
+import { readStartIssue } from "./server/start-issue";
 import { boardRpc } from "./shared/board";
+import { catalogRpc } from "./shared/catalog";
 import { issueTextRpc } from "./shared/issue-text";
+import { lastStartSettings, recadoSettings } from "./shared/settings";
+import { startRpc } from "./shared/start";
+
+function listProjects(paseo: PaseoApi) {
+  return async () => {
+    const { projects } = await paseo.projects.list();
+    // Only git projects can have an origin; a custom name is what the Paseo sidebar shows.
+    const refs = projects
+      .filter((p) => p.projectKind === "git")
+      .map((p) => ({ id: p.projectId, name: p.projectCustomName || p.projectDisplayName, dir: p.projectRootPath }));
+    return projectRepos(refs, realExec);
+  };
+}
 
 export default function contribute(server: PluginServerContext) {
+  const settings = server.registerSettings(recadoSettings);
+  // Only the client reads and writes it, but Paseo serves a settings document only once the
+  // server registers it.
+  server.registerSettings(lastStartSettings);
+  // One starter for the plugin's life, so it remembers request IDs across calls.
+  const start = createStarter();
+  const startDeps = (paseo: PaseoApi): StartDeps => ({
+    issue: (url) => readStartIssue(realExec, url),
+    projects: listProjects(paseo),
+    catalog: () => readCatalog(() => paseo.providers.snapshot() as Promise<Snapshot>),
+    skills: async () => {
+      const state = await settings.read();
+      // Unreadable settings allow no skill rather than any.
+      return state.status === "ready" ? state.values.skills : [];
+    },
+    agents: () => readAgents((cursor) => paseo.agents.list(agentListOptions(cursor))),
+    createWorkspace: async (o) => {
+      const workspace = await paseo.workspaces.create({
+        source: { kind: "directory", path: o.cwd, projectId: o.projectId },
+        title: o.workspaceTitle,
+        idempotencyKey: o.idempotencyKey,
+        agent: { cwd: o.cwd, title: o.agent.title, prompt: o.agent.prompt, labels: o.agent.labels, config: o.agent.config },
+      });
+      return { workspaceId: workspace.id };
+    },
+    now: () => Date.now(),
+  });
+
   server.handle(boardRpc, async (_input, { paseo }) =>
     readBoard({
       search: () => searchAssignedIssues(realExec),
       listAgents: () => readAgents((cursor) => paseo.agents.list(agentListOptions(cursor))),
-      listProjects: async () => {
-        const { projects } = await paseo.projects.list();
-        // Only git projects can have an origin; a custom name is what the Paseo sidebar shows.
-        const refs = projects
-          .filter((p) => p.projectKind === "git")
-          .map((p) => ({ id: p.projectId, name: p.projectCustomName || p.projectDisplayName, dir: p.projectRootPath }));
-        return projectRepos(refs, realExec);
-      },
+      listProjects: listProjects(paseo),
       now: () => new Date(),
     }),
   );
   server.handle(issueTextRpc, async ({ url }) => readIssueText(realExec, url));
+  server.handle(catalogRpc, async (_input, { paseo }) => {
+    try {
+      return { ok: true as const, catalog: await readCatalog(() => paseo.providers.snapshot() as Promise<Snapshot>) };
+    } catch (error) {
+      console.error(`[recado] Could not read Paseo's providers (${error instanceof Error ? error.name : typeof error})`);
+      return { ok: false as const };
+    }
+  });
+  server.handle(startRpc, async (input, { paseo }) => start(input, startDeps(paseo)));
   return () => {};
 }
