@@ -7,7 +7,7 @@ import type { ProjectRow } from "../shared/board";
 import { type Catalog, catalogRpc, findChoice, providerOf } from "../shared/catalog";
 import type { Issue } from "../shared/issues";
 import { lastStartSettings, recadoSettings } from "../shared/settings";
-import { type Choice, openOn, pickModel } from "../shared/start-form";
+import { type Choice, canOpen, openOn, pickModel } from "../shared/start-form";
 import { buildPrompt, MAX_EXTRA, MAX_SKILLS, type StartError, type StartInput, startRpc } from "../shared/start";
 import type { Palette } from "./palette";
 
@@ -16,7 +16,9 @@ export const START_ACTION = "start";
 export const START_SCOPE = "recado.start";
 
 // While Paseo is still discovering providers, ask again this often.
-const CATALOG_RETRY_MS = 2_000;
+const CATALOG_RETRY_MS = 1_000;
+// How long the screen waits for the remaining providers before opening with those read so far.
+const OPEN_WAIT_MS = 1_500;
 
 const ERRORS: Record<StartError, string> = {
   issue_not_found: "This issue is no longer open and assigned to you on GitHub.",
@@ -66,15 +68,18 @@ export function StartScreen({ issue, projects, agents, p, onBack, onStarted }: S
   const skillList = settings.status === "ready" ? settings.values.skills : null;
   const remembered = last.status === "ready" ? last.values.last : last.status === "loading" ? undefined : null;
 
-  // The form opens once, from what is known when everything has loaded; later refreshes do not
-  // swap the choice under the user's thumb.
+  // The form opens once, as soon as it can (see canOpen). A later, complete list never swaps the
+  // choice on screen: a swap could land during the tap on Start and start something unseen.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), OPEN_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const [form, setForm] = useState<{ summary: boolean; choice: Choice } | null | undefined>(undefined);
   useEffect(() => {
     if (form !== undefined || catalog === null || skillList === null || remembered === undefined) return;
-    // Opening on a half-read list would pick a default the full list does not choose.
-    if (!catalog.ready) return;
-    setForm(openOn(catalog, remembered, skillList));
-  }, [form, catalog, skillList, remembered]);
+    if (canOpen(catalog, remembered, skillList, waited)) setForm(openOn(catalog, remembered, skillList));
+  }, [form, catalog, skillList, remembered, waited]);
 
   const header = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 48, borderBottomWidth: 1, borderBottomColor: p.border }}>
