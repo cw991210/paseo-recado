@@ -35,8 +35,8 @@ export type SearchResult =
   | { ok: true; issues: Issue[]; total: number; capped: boolean }
   | { ok: false; failure: GitHubFailure };
 
-class Failure extends Error {
-  constructor(readonly failure: GitHubFailure, why: string) {
+export class Failure extends Error {
+  constructor(readonly failure: GitHubFailure | "not_found", why: string) {
     super(why);
   }
 }
@@ -67,8 +67,9 @@ export async function searchAssignedIssues(exec: Exec, opts: SearchOptions = {})
   } catch (error) {
     if (error instanceof Failure) {
       // Log only reasons written here: gh's stdout holds issue titles, its stderr may name repositories.
-      if (error.failure === "github_error") console.error(`[recado] GitHub search failed: ${error.message}`);
-      return { ok: false, failure: error.failure };
+      const failure = error.failure === "not_found" ? "github_error" : error.failure;
+      if (failure === "github_error") console.error(`[recado] GitHub search failed: ${error.message}`);
+      return { ok: false, failure };
     }
     throw error;
   }
@@ -77,11 +78,19 @@ export async function searchAssignedIssues(exec: Exec, opts: SearchOptions = {})
 
 async function searchPage(exec: Exec, after: string | null, timeoutMs: number) {
   // -f passes raw strings; -F would read a value starting with "@" as a file name.
-  const args = ["api", "graphql", "-f", `query=${SEARCH_QUERY}`, "-f", `q=${ASSIGNED_QUERY}`];
+  const args = ["-f", `query=${SEARCH_QUERY}`, "-f", `q=${ASSIGNED_QUERY}`];
   if (after !== null) args.push("-f", `after=${after}`);
+  return readPage(await runGraphql(exec, args, timeoutMs));
+}
+
+/**
+ * Runs `gh api graphql` with the given arguments and returns the parsed response. Throws a
+ * `Failure` for a missing or signed-out gh, rate limits, a NOT_FOUND error and anything else.
+ */
+export async function runGraphql(exec: Exec, args: string[], timeoutMs: number): Promise<unknown> {
   let result: ExecResult;
   try {
-    result = await exec("gh", args, { timeoutMs });
+    result = await exec("gh", ["api", "graphql", ...args], { timeoutMs });
   } catch (error) {
     const code = (error as { code?: unknown }).code;
     if (code === "ENOENT") throw new Failure("gh_missing", "gh not found");
@@ -96,10 +105,11 @@ async function searchPage(exec: Exec, after: string | null, timeoutMs: number) {
     if (/rate limit/i.test(result.stderr) || errorTypes.includes("RATE_LIMITED")) {
       throw new Failure("rate_limited", "rate limited");
     }
+    if (errorTypes.includes("NOT_FOUND")) throw new Failure("not_found", "not found");
     const reason = errorTypes.length > 0 ? `GraphQL errors: ${errorTypes.join(", ")}` : `exit ${result.code}`;
     throw new Failure("github_error", reason);
   }
-  return readPage(body);
+  return body;
 }
 
 function parse(stdout: string): unknown {

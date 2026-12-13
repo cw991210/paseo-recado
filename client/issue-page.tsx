@@ -1,0 +1,257 @@
+import { useRpc } from "@getpaseo/plugin/client";
+import { Icon, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Pressable, RefreshControl, Text, View } from "react-native";
+import type { AgentRow, ProjectRow } from "../shared/board";
+import { type IssueText, type IssueTextFailure, issueTextRpc } from "../shared/issue-text";
+import { type Issue, NO_STATUS_KEY } from "../shared/issues";
+import { LabelDot, StatusGlyph } from "./glyphs";
+import type { Palette } from "./palette";
+import { relative } from "./time";
+import { openExternal } from "./web";
+
+export type IssuePageProps = {
+  issue: Issue;
+  // null = Paseo's agents could not be read.
+  agents: AgentRow[] | null;
+  // The Paseo projects of the issue's repository; [] = none; null = could not tell.
+  projects: ProjectRow[] | null;
+  // The issue is no longer in the open list (closed, unassigned or Done since it was opened).
+  dropped: boolean;
+  p: Palette;
+  // Phone only: back to the list.
+  onBack?: () => void;
+  // Opens an agent in Paseo; undefined on hosts without navigation.
+  openAgent?: (agentId: string) => void;
+  onRefresh: () => Promise<unknown>;
+};
+
+export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh }: IssuePageProps) {
+  const readText = useRpc(issueTextRpc);
+  const text = useQuery({
+    queryKey: ["recado", "issue-text", issue.url],
+    queryFn: () => readText({ url: issue.url }),
+    // Fetched each time the page opens, so new comments show.
+    refetchOnMount: "always",
+  });
+  const [pulling, setPulling] = useState(false);
+  const refresh = () => {
+    setPulling(true);
+    void Promise.all([text.refetch(), onRefresh()]).finally(() => setPulling(false));
+  };
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 20 }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={p.muted} colors={[p.accent]} />}
+      >
+        {onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to issues" onPress={onBack} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, alignSelf: "flex-start" }}>
+            <Icon name="ChevronLeft" size={18} color={p.accent} />
+            <Text style={{ color: p.accent, fontSize: p.fontSize.base }}>Issues</Text>
+          </Pressable>
+        ) : null}
+        {dropped ? (
+          <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 8, alignItems: "center", padding: 12, borderRadius: 10, borderWidth: 1, borderColor: p.warning }}>
+            <Icon name="CircleAlert" size={16} color={p.warning} />
+            <Text style={{ color: p.fg, fontSize: p.fontSize.sm, flex: 1 }}>This issue is no longer in your open list.</Text>
+          </View>
+        ) : null}
+        <Header issue={issue} projects={projects} p={p} />
+        <Agents agents={agents} p={p} openAgent={openAgent} />
+        <Conversation state={text} p={p} onRetry={() => void text.refetch()} />
+      </ScrollView>
+      <StartBar agents={agents?.length ?? 0} projects={projects} p={p} />
+    </View>
+  );
+}
+
+function Header({ issue, projects, p }: { issue: Issue; projects: ProjectRow[] | null; p: Palette }) {
+  const repoName = issue.repo.split("/")[1] ?? issue.repo;
+  const statusKey = issue.status === null ? NO_STATUS_KEY : issue.status.toLowerCase();
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <StatusGlyph statusKey={statusKey} p={p} size={14} />
+        <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
+          {issue.status ?? "No status"} · {repoName} #{issue.number}
+        </Text>
+      </View>
+      <Text accessibilityRole="header" selectable style={{ color: p.fg, fontSize: 20, fontWeight: "600", lineHeight: 26 }}>
+        {issue.title}
+      </Text>
+      {issue.labels.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {issue.labels.map((l) => (
+            <View key={l.name} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <LabelDot color={l.color} p={p} />
+              <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>{l.name}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 16 }}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Open on GitHub"
+          onPress={() => void openExternal(issue.url)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}
+        >
+          <Icon name="ExternalLink" size={14} color={p.muted} />
+          <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>Open on GitHub</Text>
+        </Pressable>
+        {projects && projects.length > 0 ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+            <Icon name="Folder" size={14} color={p.muted} />
+            <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
+              {projects.length === 1 ? `Paseo project: ${projects[0].name}` : `${projects.length} Paseo projects`}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function SectionTitle({ children, p }: { children: string; p: Palette }) {
+  return (
+    <Text accessibilityRole="header" style={{ color: p.muted, fontSize: p.fontSize.sm, fontWeight: "600", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>
+      {children}
+    </Text>
+  );
+}
+
+function statusColor(status: string, p: Palette): string {
+  if (status === "running" || status === "initializing") return p.success;
+  if (status === "waiting" || status === "error") return p.warning;
+  return p.muted;
+}
+
+function Agents({ agents, p, openAgent }: { agents: AgentRow[] | null; p: Palette; openAgent?: (id: string) => void }) {
+  const now = Date.now();
+  if (agents === null) {
+    return (
+      <View>
+        <SectionTitle p={p}>Agents</SectionTitle>
+        <Text style={{ color: p.muted, fontSize: p.fontSize.base }}>Could not read the agents from Paseo. Pull to try again.</Text>
+      </View>
+    );
+  }
+  return (
+    <View>
+      <SectionTitle p={p}>{agents.length ? `Agents · ${agents.length}` : "Agents"}</SectionTitle>
+      {agents.length === 0 ? (
+        <Text style={{ color: p.muted, fontSize: p.fontSize.base }}>No agent has worked on this issue yet.</Text>
+      ) : (
+        <View style={{ borderRadius: 12, borderWidth: 1, borderColor: p.border, backgroundColor: p.raised, overflow: "hidden" }}>
+          {agents.map((a, i) => {
+            const title = a.title ?? "Untitled agent";
+            const when = a.updatedAt ? relative(Date.parse(a.updatedAt), now) : null;
+            return (
+              <Pressable
+                key={a.id}
+                disabled={!openAgent}
+                accessibilityRole={openAgent ? "button" : undefined}
+                accessibilityLabel={`${title}, ${a.status}${when ? `, ${when}` : ""}${openAgent ? ", opens in Paseo" : ""}`}
+                onPress={openAgent ? () => openAgent(a.id) : undefined}
+                style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 48, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: p.border }}
+              >
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor(a.status, p) }} />
+                <Text numberOfLines={1} style={{ color: p.fg, fontSize: p.fontSize.base, flex: 1 }}>{title}</Text>
+                <Text numberOfLines={1} style={{ color: p.muted, fontSize: p.fontSize.sm }}>
+                  {a.status}
+                  {when ? ` · ${when}` : ""}
+                </Text>
+                {openAgent ? <Icon name="ChevronRight" size={16} color={p.muted} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const TEXT_FAILURES: Record<IssueTextFailure, string> = {
+  gh_missing: "Install the GitHub CLI (gh) on the computer running Paseo to read this issue here.",
+  gh_signed_out: "Run gh auth login on the computer running Paseo to read this issue here.",
+  rate_limited: "GitHub is turning requests away for now. Try again in a minute.",
+  github_error: "Could not read this issue from GitHub.",
+  not_found: "GitHub could not find this issue. It may have been deleted or moved.",
+};
+
+type TextState = UseQueryResult<IssueText>;
+
+function Conversation({ state, p, onRetry }: { state: TextState; p: Palette; onRetry(): void }) {
+  if (state.data?.ok) {
+    const { body, comments } = state.data;
+    const now = Date.now();
+    // A failed refresh keeps the text last read; say so.
+    const stale = state.isRefetchError;
+    return (
+      <View style={{ gap: 20 }}>
+        {stale ? <Text style={{ color: p.warning, fontSize: p.fontSize.sm }}>Could not refresh. This text may be out of date; pull to try again.</Text> : null}
+        <View>
+          <SectionTitle p={p}>Description</SectionTitle>
+          {body.trim() ? <Markdown>{body}</Markdown> : <Text style={{ color: p.muted, fontSize: p.fontSize.base }}>No description.</Text>}
+        </View>
+        <View style={{ gap: 12 }}>
+          <SectionTitle p={p}>{comments.length ? `Comments · ${comments.length}` : "Comments"}</SectionTitle>
+          {comments.length === 0 ? <Text style={{ color: p.muted, fontSize: p.fontSize.base }}>No comments.</Text> : null}
+          {comments.map((c, i) => (
+            <View key={i} style={{ borderRadius: 12, borderWidth: 1, borderColor: p.border, padding: 12, gap: 6 }}>
+              <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
+                <Text style={{ color: p.fg, fontWeight: "600" }}>{c.author ?? "Deleted user"}</Text> · {relative(Date.parse(c.createdAt), now)}
+              </Text>
+              <Markdown>{c.body}</Markdown>
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+  const failure = state.data && !state.data.ok ? TEXT_FAILURES[state.data.failure] : state.isError ? "Recado did not answer. Try again." : null;
+  if (failure) {
+    return (
+      <View style={{ gap: 8, paddingVertical: 12 }}>
+        <Text style={{ color: p.fg, fontSize: p.fontSize.base }}>{failure}</Text>
+        <Pressable accessibilityRole="button" onPress={onRetry} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}>
+          <Text style={{ color: p.accent, fontSize: p.fontSize.base }}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 24 }}>
+      <Icon name="Loader" size={16} color={p.muted} />
+      <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>Loading the issue text…</Text>
+    </View>
+  );
+}
+
+function StartBar({ agents, projects, p }: { agents: number; projects: ProjectRow[] | null; p: Palette }) {
+  // Starting comes with #64; until then the button only shows where it will be.
+  const note =
+    projects !== null && projects.length === 0
+      ? "This repository is not a project in Paseo. Add it in Paseo to start agents here."
+      : "Starting agents from Recado is not built yet.";
+  const label = agents ? "Start another agent" : "Start agent";
+  return (
+    // In the column under the scroll view, not floating over it, so large text never hides the last comment.
+    <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 8, backgroundColor: p.bg, borderTopWidth: 1, borderTopColor: p.border }}>
+      <Text style={{ color: p.muted, fontSize: p.fontSize.sm, textAlign: "center" }}>{note}</Text>
+      <Pressable
+        disabled
+        accessibilityRole="button"
+        accessibilityState={{ disabled: true }}
+        accessibilityLabel={`${label}, unavailable. ${note}`}
+        style={{ backgroundColor: p.raised, borderWidth: 1, borderColor: p.border, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}
+      >
+        <Icon name="Play" size={16} color={p.muted} />
+        <Text style={{ color: p.muted, fontSize: p.fontSize.lg, fontWeight: "600" }}>{label}</Text>
+      </Pressable>
+    </View>
+  );
+}
