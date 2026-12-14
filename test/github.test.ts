@@ -14,6 +14,10 @@ function node(n: number, over: Record<string, unknown> = {}) {
     repository: { nameWithOwner: "octo-org/widgets" },
     status: { name: "Todo" },
     labels: { nodes: [{ name: "bug", color: "d73a4a" }] },
+    issueDependenciesSummary: { blockedBy: 0 },
+    subIssuesSummary: { completed: 0, total: 0 },
+    parent: null,
+    blockedBy: { nodes: [] },
     ...over,
   };
 }
@@ -81,7 +85,73 @@ describe("searchAssignedIssues", () => {
       createdAt: "2026-01-02T03:04:05Z",
       status: null,
       labels: [{ name: "bug", color: "d73a4a" }],
+      blocked: false,
+      blockedBy: [],
+      blockedByCount: 0,
+      subIssues: null,
+      parent: null,
     });
+  });
+
+  test("asks for blockers, the parent and the sub-issue summary", async () => {
+    const { exec, calls } = fakeExec([ok(page([], null))]);
+    await searchAssignedIssues(exec);
+    const query = argValue(calls[0].args, "query")!.replace(/\s+/g, " ");
+    expect(query).toContain("issueDependenciesSummary { blockedBy }");
+    expect(query).toContain("subIssuesSummary { completed total }");
+    expect(query).toContain("parent { number title repository { nameWithOwner } }");
+    expect(query).toContain("blockedBy(first: 20) { nodes { number title state repository { nameWithOwner } } }");
+  });
+
+  test("maps relations: open blockers only, the full open count, parent and sub-issue progress", async () => {
+    const { exec } = fakeExec([
+      ok(
+        page(
+          [
+            node(7, {
+              issueDependenciesSummary: { blockedBy: 3 },
+              blockedBy: {
+                nodes: [
+                  { number: 2, title: "Open one", state: "OPEN", repository: { nameWithOwner: "octo-org/widgets" } },
+                  { number: 3, title: "Closed one", state: "CLOSED", repository: { nameWithOwner: "octo-org/widgets" } },
+                  null,
+                  { number: 4, title: "Elsewhere", state: "OPEN", repository: { nameWithOwner: "other-org/gadgets" } },
+                ],
+              },
+              parent: { number: 1, title: "Epic", repository: { nameWithOwner: "octo-org/widgets" } },
+              subIssuesSummary: { completed: 2, total: 4 },
+            }),
+          ],
+          null,
+        ),
+      ),
+    ]);
+    const result = await searchAssignedIssues(exec);
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.issues[0]).toMatchObject({
+      blocked: true,
+      blockedBy: [
+        { repo: "octo-org/widgets", number: 2, title: "Open one" },
+        { repo: "other-org/gadgets", number: 4, title: "Elsewhere" },
+      ],
+      blockedByCount: 3,
+      parent: { repo: "octo-org/widgets", number: 1, title: "Epic" },
+      subIssues: { completed: 2, total: 4 },
+    });
+  });
+
+  test("an issue GitHub does not count as blocked is not blocked, whatever it lists", async () => {
+    const { exec } = fakeExec([
+      ok(
+        page(
+          [node(8, { blockedBy: { nodes: [{ number: 2, title: "x", state: "OPEN", repository: { nameWithOwner: "octo-org/widgets" } }] } })],
+          null,
+        ),
+      ),
+    ]);
+    const result = await searchAssignedIssues(exec);
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.issues[0]).toMatchObject({ blocked: false, blockedByCount: 0 });
   });
 
   test("skips null and non-issue nodes", async () => {

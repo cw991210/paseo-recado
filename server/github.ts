@@ -1,4 +1,4 @@
-import type { Issue } from "../shared/issues";
+import type { Issue, IssueRef } from "../shared/issues";
 import type { Exec, ExecResult } from "./exec";
 
 export const ASSIGNED_QUERY = "is:issue is:open assignee:@me";
@@ -24,6 +24,10 @@ const SEARCH_QUERY = `query($q: String!, $after: String) {
         repository { nameWithOwner }
         status { name }
         labels(first: 20) { nodes { name color } }
+        issueDependenciesSummary { blockedBy }
+        subIssuesSummary { completed total }
+        parent { number title repository { nameWithOwner } }
+        blockedBy(first: 20) { nodes { number title state repository { nameWithOwner } } }
       }
     }
   }
@@ -137,7 +141,17 @@ type RawNode = {
   repository: { nameWithOwner: string };
   status: { name: string } | null;
   labels: { nodes: ({ name: string; color: string } | null)[] } | null;
+  issueDependenciesSummary: { blockedBy: number };
+  subIssuesSummary: { completed: number; total: number };
+  parent: RawRef | null;
+  blockedBy: { nodes: ((RawRef & { state: string }) | null)[] };
 };
+
+type RawRef = { number: number; title: string; repository: { nameWithOwner: string } };
+
+function toRef(node: RawRef): IssueRef {
+  return { repo: node.repository.nameWithOwner, number: node.number, title: node.title };
+}
 
 function readPage(body: unknown): { issues: Issue[]; total: number; next: string | null } {
   try {
@@ -156,6 +170,8 @@ function readPage(body: unknown): { issues: Issue[]; total: number; next: string
 
 function toIssue(node: RawNode): Issue {
   const labels = node.labels?.nodes ?? [];
+  const openBlockers = node.issueDependenciesSummary.blockedBy;
+  const sub = node.subIssuesSummary;
   const issue: Issue = {
     repo: node.repository.nameWithOwner,
     number: node.number,
@@ -164,8 +180,13 @@ function toIssue(node: RawNode): Issue {
     createdAt: node.createdAt,
     status: node.status?.name ?? null,
     labels: labels.filter((l) => l !== null).map((l) => ({ name: l.name, color: l.color })),
+    blocked: openBlockers > 0,
+    blockedBy: node.blockedBy.nodes.filter((b) => b !== null && b.state === "OPEN").map((b) => toRef(b!)),
+    blockedByCount: openBlockers,
+    subIssues: sub.total > 0 ? { completed: sub.completed, total: sub.total } : null,
+    parent: node.parent ? toRef(node.parent) : null,
   };
-  if (typeof issue.repo !== "string" || typeof issue.number !== "number" || typeof issue.title !== "string") {
+  if (typeof issue.repo !== "string" || typeof issue.number !== "number" || typeof issue.title !== "string" || typeof openBlockers !== "number") {
     throw new TypeError("issue shape");
   }
   return issue;

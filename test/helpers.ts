@@ -9,6 +9,11 @@ export function issue(over: Partial<Issue> & { number: number }): Issue {
     createdAt: "2026-01-01T00:00:00Z",
     status: null,
     labels: [],
+    blocked: false,
+    blockedBy: [],
+    blockedByCount: 0,
+    subIssues: null,
+    parent: null,
     ...over,
   };
 }

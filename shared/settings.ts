@@ -39,3 +39,14 @@ export const addFolderSettings = defineSettings({
   version: 1,
   schema: z.object({ lastParent: z.string().nullable().default(null) }),
 });
+
+/**
+ * The list's width on wide screens, dragged by the owner; null until first dragged. Per device,
+ * as it fits that device's screen.
+ */
+export const listWidthSettings = defineSettings({
+  id: "list-width",
+  scope: "device",
+  version: 1,
+  schema: z.object({ width: z.number().nullable().default(null) }),
+});
