@@ -1,10 +1,11 @@
 import { type PluginScreenProps, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow } from "../shared/board";
 import { DONE_KEY, type Issue } from "../shared/issues";
+import { nextShown, type ShownBoard } from "../shared/last-good";
 import { clampListWidth, DEFAULT_LIST_WIDTH } from "../shared/layout";
 import { listWidthSettings } from "../shared/settings";
 import { filterGroups, filterResults, labelOptions, repoOptions, toggled, toggledRepo } from "../shared/filters";
@@ -23,6 +24,8 @@ import { WaitingBanner } from "./waiting-banner";
 // As the web app: the list refreshes every minute.
 export const REFRESH_MS = 60_000;
 
+const BOARD_KEY = ["recado", "board"];
+
 // From this list width rows show label names, as the web list does.
 const WIDE_LIST = 640;
 
@@ -33,9 +36,11 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   const [listBox, setListBox] = useState(0);
   const wide = listBox >= WIDE_LIST;
   const readBoard = useRpc(boardRpc);
+  const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: ["recado", "board"],
-    queryFn: () => readBoard({}),
+    queryKey: BOARD_KEY,
+    // A refresh GitHub failed keeps the last good list on screen, as the web app does.
+    queryFn: async () => nextShown(await readBoard({}), queryClient.getQueryData<ShownBoard>(BOARD_KEY)),
     refetchInterval: REFRESH_MS,
   });
   const filters = useFilters();
@@ -63,7 +68,7 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
     setStarting(false);
     startScreen.current++;
   };
-  const board = query.data?.ok ? query.data : null;
+  const board = query.data?.board.ok ? query.data.board : null;
   const current = opened && board ? findIssue(board, opened.url) : null;
   const seen = useRef<{ url: string; issue: Issue; agents: AgentRow[] | null; projects: ProjectRow[] | null } | null>(null);
   if (opened && (seen.current === null || seen.current.url !== opened.url)) {
@@ -79,7 +84,7 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   }
 
   // Agent items need the host's agent navigation; without it they are left out.
-  const waiting = query.data ? query.data.waiting.filter((w) => navigation || w.agentId === null) : [];
+  const waiting = query.data ? query.data.board.waiting.filter((w) => navigation || w.agentId === null) : [];
   const banner = waiting.length === 0 ? null : (
     <WaitingBanner
       items={waiting}
@@ -95,7 +100,7 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   // Agent results need the host's agent navigation, as the banner's agent items do.
   const openAgent = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : null;
   let body;
-  if (query.data) body = <BoardView board={query.data} filters={filters.value} setFilters={filters.set} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} openAgent={openAgent} />;
+  if (query.data) body = <BoardView board={query.data.board} failure={query.data.failure} filters={filters.value} setFilters={filters.set} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} openAgent={openAgent} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
@@ -230,12 +235,14 @@ function useListWidth() {
 
 type FilterProps = { filters: Filters; setFilters(next: Filters): void };
 
-function BoardView({ board, filters, setFilters, stale, banner, p, wide, selected, onOpen, openAgent }: { board: Board; stale: boolean; banner: ReactNode; p: Palette; wide: boolean; openAgent: ((agentId: string) => void) | null } & Select & FilterProps) {
+function BoardView({ board, failure, filters, setFilters, stale, banner, p, wide, selected, onOpen, openAgent }: { board: Board; failure: BoardFailure | null; stale: boolean; banner: ReactNode; p: Palette; wide: boolean; openAgent: ((agentId: string) => void) | null } & Select & FilterProps) {
   const staleNote = stale ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
       Could not refresh. This list may be out of date; pull to try again.
     </Text>
   ) : null;
+  // GitHub failed since this list was read: say so, how old it is, and the fix.
+  const outdated = failure && board.ok ? <OutdatedNotice failure={failure} iso={board.fetchedAt} p={p} /> : null;
   const top = banner ? <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>{banner}</View> : null;
   if (!board.ok) {
     return (
@@ -257,6 +264,7 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
     return (
       <View style={{ flex: 1 }}>
         {staleNote}
+        {outdated ? <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>{outdated}</View> : null}
         {top}
         {/* Agents on open issues with status Done are still results, as in the web app. */}
         {openAgent && results?.length !== 0 ? (
@@ -280,10 +288,15 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
     <View style={{ gap: 16 }}>
       {staleNote}
       <View style={{ paddingHorizontal: 16, gap: 16 }}>
-        <View style={{ gap: 6, paddingTop: stale ? 0 : 10 }}>
-          <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
-            {filtering ? `${listed} of ${board.shown}` : board.shown} open · <UpdatedAt iso={board.fetchedAt} />
-          </Text>
+        {outdated ? <View style={{ paddingTop: stale ? 0 : 10 }}>{outdated}</View> : null}
+        <View style={{ gap: 6, paddingTop: stale || outdated ? 0 : 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {/* An ochre dot ties the list's time to the notice, as in the web app. */}
+            {outdated ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.warning }} /> : null}
+            <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
+              {filtering ? `${listed} of ${board.shown}` : board.shown} open · <UpdatedAt iso={board.fetchedAt} />
+            </Text>
+          </View>
           {cappedNote}
         </View>
         {banner}
@@ -339,6 +352,27 @@ const FAILURES: Record<BoardFailure, { icon: string; title: string; body: string
     body: "GitHub or gh failed. Recado tries again every minute; pull to try now.",
   },
 };
+
+/** The list on screen is the last good one: what failed, how old the list is, and the fix. */
+function OutdatedNotice({ failure, iso, p }: { failure: BoardFailure; iso: string; p: Palette }) {
+  const f = FAILURES[failure];
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <View accessibilityRole="alert" style={{ borderRadius: 12, borderWidth: 1, borderColor: p.warning, backgroundColor: p.raised, padding: 14, gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Icon name={f.icon} size={18} color={p.warning} />
+        <Text accessibilityRole="header" style={{ color: p.fg, fontSize: p.fontSize.base, fontWeight: "600", flex: 1 }}>{f.title}</Text>
+      </View>
+      <Text style={{ color: p.muted, fontSize: p.fontSize.sm, lineHeight: 18 }}>
+        Showing the list from {relative(Date.parse(iso), now)}; it may be out of date. {f.body}
+      </Text>
+    </View>
+  );
+}
 
 function FailureNotice({ failure, p }: { failure: BoardFailure; p: Palette }) {
   const f = FAILURES[failure];
