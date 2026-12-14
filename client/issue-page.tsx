@@ -6,6 +6,7 @@ import { Pressable, RefreshControl, Text, View } from "react-native";
 import type { AgentRow, ProjectRow } from "../shared/board";
 import { type IssueText, type IssueTextFailure, issueTextRpc } from "../shared/issue-text";
 import { type Issue, NO_STATUS_KEY } from "../shared/issues";
+import { refNumber, subIssueText } from "../shared/layout";
 import { LabelDot, StatusGlyph } from "./glyphs";
 import type { Palette } from "./palette";
 import { relative } from "./time";
@@ -66,6 +67,7 @@ export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAge
           </View>
         ) : null}
         <Header issue={issue} projects={projects} p={p} />
+        <Relations issue={issue} p={p} open={openBlocker} />
         <Blockers issue={issue} p={p} open={openBlocker} />
         <Agents agents={agents} p={p} openAgent={openAgent} />
         <Conversation state={text} p={p} onRetry={() => void text.refetch()} />
@@ -118,6 +120,46 @@ function Header({ issue, projects, p }: { issue: Issue; projects: ProjectRow[] |
           </View>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/** Sub-issue progress as a bar, with the count read out. */
+function SubBar({ sub, p }: { sub: { completed: number; total: number }; p: Palette }) {
+  const share = sub.total ? sub.completed / sub.total : 0;
+  return (
+    <View accessibilityLabel={subIssueText(sub)} style={{ gap: 4 }}>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: p.border, overflow: "hidden" }}>
+        <View style={{ width: `${share * 100}%`, height: 6, backgroundColor: p.success }} />
+      </View>
+      <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>{sub.completed} of {sub.total} sub-issues done</Text>
+    </View>
+  );
+}
+
+/** The parent issue, opening its page, and the sub-issue progress (owner picked B, 2026-12-14). */
+function Relations({ issue, p, open }: { issue: Issue; p: Palette; open(url: string): void }) {
+  if (!issue.parent && !issue.subIssues) return null;
+  const parent = issue.parent;
+  return (
+    <View style={{ gap: 20 }}>
+      {parent ? (
+        <View>
+          <SectionTitle p={p}>Parent</SectionTitle>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Parent: ${refNumber(parent, issue.repo)} ${parent.title}`} onPress={() => open(`https://github.com/${parent.repo}/issues/${parent.number}`)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: p.border, backgroundColor: pressed ? p.border : p.raised })}>
+            <Icon name="Layers" size={14} color={p.muted} />
+            <Text numberOfLines={1} style={{ color: p.fg, fontSize: p.fontSize.base, flex: 1 }}>{parent.title}</Text>
+            <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>{refNumber(parent, issue.repo)}</Text>
+            <Icon name="ChevronRight" size={16} color={p.muted} />
+          </Pressable>
+        </View>
+      ) : null}
+      {issue.subIssues ? (
+        <View>
+          <SectionTitle p={p}>{`Sub-issues · ${issue.subIssues.completed}/${issue.subIssues.total}`}</SectionTitle>
+          <SubBar sub={issue.subIssues} p={p} />
+        </View>
+      ) : null}
     </View>
   );
 }

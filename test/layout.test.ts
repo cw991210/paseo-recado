@@ -2,7 +2,7 @@
 // Recado list lays out the same issues the same way as the web list view.
 import { describe, expect, test } from "vitest";
 import type { Issue, StatusGroup } from "../shared/issues";
-import { DIVIDER_WIDTH, MAX_DEPTH, MIN_DETAIL_WIDTH, MIN_LIST_WIDTH, clampListWidth, issueKey, layoutLane, repoSections, treeLines, unblockCounts } from "../shared/layout";
+import { DIVIDER_WIDTH, MAX_DEPTH, MIN_DETAIL_WIDTH, MIN_LIST_WIDTH, clampListWidth, issueKey, layoutLane, refNumber, repoSections, subIssueText, treeLines, unblockCounts } from "../shared/layout";
 import { issue as makeIssue } from "./helpers";
 
 const REPO = "octo-org/app";
@@ -388,4 +388,116 @@ describe("repoSections ordering across statuses", () => {
     expect(a.rows.map((r) => r.issue.number)).toEqual(b.rows.map((r) => r.issue.number));
     expect(shape(a.rows)).toEqual(shape(b.rows));
   });
+});
+
+/** An issue under the parent issue `parent` of the same repository, or "repo#number". */
+function childOf(issue: Issue, parent: number | string): Issue {
+  const [r, n] = typeof parent === "number" ? [issue.repo, parent] : parent.split("#");
+  const repo = r.includes("/") ? r : `octo-org/${r}`;
+  return { ...issue, parent: { repo, number: Number(n), title: `Parent ${n}` } };
+}
+
+const groupShape = (section: { groups: { parent: { number: number } | null; heading: boolean; rows: { issue: Issue }[] }[] }) =>
+  section.groups.map((g) => [g.parent?.number ?? null, g.heading, g.rows.map((r) => r.issue.number)]);
+
+// Ported from the web app's list-view.spec.ts "repoSections parent groups (#39)". Its Done case
+// waits for Recado's Done fold (#74).
+describe("repoSections parent groups", () => {
+  test('groups rows under their parent, groups by their newest row, "No parent" last', () => {
+    const [a] = repoSections([
+      group("todo", "Todo", [inRepo("a", 9), childOf(inRepo("a", 3), 1), childOf(inRepo("a", 7), 2), childOf(inRepo("a", 5), 1), inRepo("a", 4)]),
+    ]);
+    // 9 is the newest row, yet rows without a parent come last; parent 2's newest row (7) beats
+    // parent 1's (5).
+    expect(groupShape(a)).toEqual([
+      [2, true, [7]],
+      [1, true, [5, 3]],
+      [null, true, [9, 4]],
+    ]);
+    expect(a.groups[1].parent).toEqual({ repo: "octo-org/a", number: 1, title: "Parent 1" });
+    // `rows` is every row in the order shown, group by group.
+    expect(a.rows.map((r) => r.issue.number)).toEqual([7, 5, 3, 9, 4]);
+    expect(a.open).toBe(5);
+  });
+
+  test("gives a section where no row has a parent one group without a heading", () => {
+    const [a] = repoSections([group("todo", "Todo", [inRepo("a", 2), inRepo("a", 1)])]);
+    expect(groupShape(a)).toEqual([[null, false, [2, 1]]]);
+  });
+
+  test('leaves out the "No parent" group when every row has a parent', () => {
+    const [a] = repoSections([group("todo", "Todo", [childOf(inRepo("a", 2), 1), childOf(inRepo("a", 3), 1)])]);
+    expect(groupShape(a)).toEqual([[1, true, [3, 2]]]);
+  });
+
+  test("tells apart parents with the same number in different repositories", () => {
+    const [a] = repoSections([group("todo", "Todo", [childOf(inRepo("a", 3), 1), childOf(inRepo("a", 2), "b#1")])]);
+    expect(a.groups.map((g) => g.parent?.repo)).toEqual(["octo-org/a", "octo-org/b"]);
+  });
+
+  test("keeps a chain together inside its group", () => {
+    const [a] = repoSections([
+      group("todo", "Todo", [childOf(inRepo("a", 1), 9), childOf(inRepo("a", 2, [1]), 9), childOf(inRepo("a", 5), 9)]),
+    ]);
+    expect(shape(a.groups[0].rows)).toEqual([
+      [5, 0, null, 0],
+      [1, 0, null, 0],
+      [2, 1, "1", 0],
+    ]);
+  });
+
+  test("leaves a row whose blocker is in another group in its place, counted by the lock", () => {
+    const [a] = repoSections([
+      group("todo", "Todo", [childOf(inRepo("a", 1), 8), childOf(inRepo("a", 3, [1]), 9), childOf(inRepo("a", 2), 9)]),
+    ]);
+    expect(groupShape(a)).toEqual([
+      [9, true, [3, 2]],
+      [8, true, [1]],
+    ]);
+    expect(shape(a.groups[0].rows)).toEqual([
+      [3, 0, null, 1],
+      [2, 0, null, 0],
+    ]);
+  });
+
+  test("keeps unblock counts and the start mark across groups", () => {
+    // 1 blocks 3 from another group: the line is not drawn, the count still is.
+    const [a] = repoSections([group("todo", "Todo", [childOf(inRepo("a", 1), 8), childOf(inRepo("a", 3, [1]), 9)])]);
+    const one = a.rows.find((r) => r.issue.number === 1)!;
+    expect(one).toMatchObject({ unblocks: 1, start: true });
+  });
+
+  test("makes one tree across statuses inside a group", () => {
+    const [a] = repoSections([group("todo", "Todo", [childOf(inRepo("a", 3, [2]), 9)]), group("in progress", "In progress", [childOf(inRepo("a", 2), 9)])]);
+    expect(groupShape(a)).toEqual([[9, true, [2, 3]]]);
+    expect(shape(a.groups[0].rows)).toEqual([
+      [2, 0, null, 0],
+      [3, 1, "2", 0],
+    ]);
+    expect(a.groups[0].rows.map((r) => r.statusKey)).toEqual(["in progress", "todo"]);
+  });
+
+  test("draws tree lines inside a group only", () => {
+    const [a] = repoSections([
+      group("todo", "Todo", [childOf(inRepo("a", 1), 9), childOf(inRepo("a", 2, [1]), 9), childOf(inRepo("a", 4, [1]), 8)]),
+    ]);
+    const lines = a.groups.map((g) => treeLines(g.rows));
+    expect(groupShape(a)).toEqual([
+      [8, true, [4]],
+      [9, true, [1, 2]],
+    ]);
+    expect(lines[0]).toEqual([[]]);
+    expect(lines[1]).toEqual([[{ column: 0, kind: "down" }], [{ column: 0, kind: "into", to: 1 }]]);
+  });
+});
+
+describe("refNumber", () => {
+  const ref = (repo: string, number: number) => ({ repo, number, title: "t" });
+  test('is "#3" in the same repository', () => expect(refNumber(ref("octo-org/a", 3), "octo-org/a")).toBe("#3"));
+  test("names another repository of the same owner by its name", () => expect(refNumber(ref("octo-org/b", 3), "octo-org/a")).toBe("b #3"));
+  test("names another owner's repository in full", () => expect(refNumber(ref("acme/b", 3), "octo-org/a")).toBe("acme/b #3"));
+});
+
+describe("subIssueText", () => {
+  test("reads the progress out", () => expect(subIssueText({ completed: 2, total: 4 })).toBe("2 of 4 sub-issues done"));
 });

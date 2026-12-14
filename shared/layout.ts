@@ -1,6 +1,6 @@
 // The list's layout, ported from the issue-board web app (dependency-layout.ts, list-view.ts,
 // card-order.ts) so the same issues land in the same order and tree as in its list view.
-import type { Issue, StatusGroup } from "./issues";
+import type { Issue, IssueRef, StatusGroup } from "./issues";
 
 /** How far a row can be indented under its blockers. */
 export const MAX_DEPTH = 6;
@@ -197,13 +197,28 @@ export type ListRow = Placed & {
 /** How many of a repository's issues have one status. */
 export type StatusCount = { key: string; name: string; count: number };
 
+/** A section's rows that share a parent issue, under one heading. */
+export type ParentGroup = {
+  /** The parent issue; null for the rows without one. */
+  parent: IssueRef | null;
+  /**
+   * Whether the group shows its heading: always for a parent, and for the "No parent" group only
+   * when the section also has parent groups.
+   */
+  heading: boolean;
+  /** The group's rows as one dependency tree across statuses, newest created first. */
+  rows: ListRow[];
+};
+
 /** One repository of the list. */
 export type RepoSection = {
   /** "owner/name". */
   repo: string;
   /** The name without its owner, or "owner/name" when another section has the same name. */
   name: string;
-  /** The repository's issues as one dependency tree across statuses, newest created first. */
+  /** The rows by parent issue: groups by their newest row, "No parent" last. */
+  groups: ParentGroup[];
+  /** Every row of `groups`, in the order shown. */
   rows: ListRow[];
   open: number;
   /** Issues per status, in the groups' order; statuses without issues are left out. */
@@ -211,17 +226,27 @@ export type RepoSection = {
 };
 
 const shortName = (repo: string) => repo.slice(repo.indexOf("/") + 1);
+const owner = (repo: string) => repo.slice(0, repo.indexOf("/"));
 
 /**
- * The issues as one section per repository, by name. Each section's issues, whatever their
- * status, form one dependency tree. A blocker in another repository or off the list leaves the
- * row in its place, counted by the lock. Unblock counts and the start mark cover every issue given.
+ * The issues as one section per repository, by name. A section's rows, whatever their status, are
+ * grouped by parent issue, and each group forms one dependency tree. A blocker in another group,
+ * another repository or off the list leaves the row in its place, counted by the lock. Unblock
+ * counts and the start mark cover every issue given.
  */
 export function repoSections(groups: StatusGroup[]): RepoSection[] {
   const status = new Map<Issue, StatusGroup>();
   for (const group of groups) for (const issue of group.issues) status.set(issue, group);
   const all = groups.flatMap((g) => g.issues);
   const counts = unblockCounts(all);
+  const toRows = (issues: Issue[]): ListRow[] =>
+    layoutLane(issues).map((item) => ({
+      ...item,
+      statusKey: status.get(item.issue)!.key,
+      statusName: status.get(item.issue)!.name,
+      unblocks: counts.unblocks.get(item.key) ?? 0,
+      start: item.key === counts.start,
+    }));
 
   // Newest created first before the tree is built, as the web list does: inside a blocking cycle
   // the input order decides, and it must not be the status groups' order.
@@ -232,21 +257,48 @@ export function repoSections(groups: StatusGroup[]): RepoSection[] {
 
   return [...byRepo]
     .sort(([a], [b]) => shortName(a).localeCompare(shortName(b)) || a.localeCompare(b))
-    .map(([repo, issues]) => ({
-      repo,
-      name: names.get(shortName(repo))! > 1 ? repo : shortName(repo),
-      rows: layoutLane(issues).map((item) => ({
-        ...item,
-        statusKey: status.get(item.issue)!.key,
-        statusName: status.get(item.issue)!.name,
-        unblocks: counts.unblocks.get(item.key) ?? 0,
-        start: item.key === counts.start,
-      })),
-      open: issues.length,
-      mix: groups
-        .map((g) => ({ key: g.key, name: g.name, count: issues.filter((i) => status.get(i) === g).length }))
-        .filter((s) => s.count > 0),
-    }));
+    .map(([repo, issues]) => {
+      const parents = parentGroups(issues, toRows);
+      return {
+        repo,
+        name: names.get(shortName(repo))! > 1 ? repo : shortName(repo),
+        groups: parents,
+        rows: parents.flatMap((g) => g.rows),
+        open: issues.length,
+        mix: groups
+          .map((g) => ({ key: g.key, name: g.name, count: issues.filter((i) => status.get(i) === g).length }))
+          .filter((s) => s.count > 0),
+      };
+    });
+}
+
+/**
+ * Issues (newest created first) by parent issue. Groups go by their newest issue, the issues
+ * without a parent last; that group has a heading only when there are parent groups to tell it from.
+ */
+function parentGroups(issues: Issue[], toRows: (issues: Issue[]) => ListRow[]): ParentGroup[] {
+  const byParent = new Map<string, Issue[]>();
+  for (const issue of issues) {
+    const key = issue.parent ? issueKey(issue.parent) : "";
+    byParent.set(key, [...(byParent.get(key) ?? []), issue]);
+  }
+  const out = [...byParent]
+    .sort(([a, ia], [b, ib]) => Number(a === "") - Number(b === "") || newestFirst(ia[0], ib[0]))
+    .map(([, list]) => ({ parent: list[0].parent, heading: true, rows: toRows(list) }));
+  if (out.length === 1 && !out[0].parent) out[0].heading = false;
+  return out;
+}
+
+/** "#3"; "app #3" in another repository; "acme/app #3" under another owner. As the web app. */
+export function refNumber(ref: { repo: string; number: number }, repo: string): string {
+  if (ref.repo === repo) return `#${ref.number}`;
+  const name = owner(ref.repo) === owner(repo) ? shortName(ref.repo) : ref.repo;
+  return `${name} #${ref.number}`;
+}
+
+/** "2 of 4 sub-issues done": the progress for screen readers, as the web app reads it. */
+export function subIssueText(sub: { completed: number; total: number }): string {
+  return `${sub.completed} of ${sub.total} sub-issues done`;
 }
 
 /**
