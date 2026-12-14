@@ -7,7 +7,8 @@ import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow
 import type { Issue } from "../shared/issues";
 import { clampListWidth, DEFAULT_LIST_WIDTH } from "../shared/layout";
 import { listWidthSettings } from "../shared/settings";
-import { filterGroups, labelOptions, repoOptions, toggled, toggledRepo } from "../shared/filters";
+import { filterGroups, filterResults, labelOptions, repoOptions, toggled, toggledRepo } from "../shared/filters";
+import { AgentResults } from "./agent-results";
 import { Divider } from "./divider";
 import { FilterBar, type Filters, useFilters } from "./filter-bar";
 import { IssueList } from "./issue-list";
@@ -91,8 +92,10 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
     />
   );
 
+  // Agent results need the host's agent navigation, as the banner's agent items do.
+  const openAgent = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : null;
   let body;
-  if (query.data) body = <BoardView board={query.data} filters={filters.value} setFilters={filters.set} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} />;
+  if (query.data) body = <BoardView board={query.data} filters={filters.value} setFilters={filters.set} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} openAgent={openAgent} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
@@ -227,7 +230,7 @@ function useListWidth() {
 
 type FilterProps = { filters: Filters; setFilters(next: Filters): void };
 
-function BoardView({ board, filters, setFilters, stale, banner, p, wide, selected, onOpen }: { board: Board; stale: boolean; banner: ReactNode; p: Palette; wide: boolean } & Select & FilterProps) {
+function BoardView({ board, filters, setFilters, stale, banner, p, wide, selected, onOpen, openAgent }: { board: Board; stale: boolean; banner: ReactNode; p: Palette; wide: boolean; openAgent: ((agentId: string) => void) | null } & Select & FilterProps) {
   const staleNote = stale ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
       Could not refresh. This list may be out of date; pull to try again.
@@ -247,6 +250,8 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
       Showing the first 1,000 of {board.total.toLocaleString("en-US")} issues. GitHub search returns no more.
     </Text>
   ) : null;
+  // Agent results follow the filters, as in the web app.
+  const results = board.agentResults === null ? null : filterResults(board.agentResults, filters.repos, filters.labels);
   if (board.shown === 0) {
     // Open issues with status Done are left out, so "none shown" is not always "none assigned".
     const allDone = board.total > 0;
@@ -254,6 +259,12 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
       <View style={{ flex: 1 }}>
         {staleNote}
         {top}
+        {/* Agents on open issues with status Done are still results, as in the web app. */}
+        {openAgent && results?.length !== 0 ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+            <AgentResults results={results} now={new Date(board.fetchedAt)} p={p} openAgent={openAgent} />
+          </View>
+        ) : null}
         <Notice
           p={p}
           icon="Inbox"
@@ -288,6 +299,7 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
           toggleLabel={(name) => setFilters({ ...filters, labels: toggled(filters.labels, name) })}
           clearRepos={() => setFilters({ ...filters, repos: [] })}
         />
+        {openAgent ? <AgentResults results={results} now={new Date(board.fetchedAt)} p={p} openAgent={openAgent} /> : null}
       </View>
       {listed === 0 ? (
         <Text style={{ color: p.muted, fontSize: p.fontSize.base, paddingHorizontal: 16 }}>No issues</Text>
