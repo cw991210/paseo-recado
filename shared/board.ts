@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { AgentResultSchema } from "./agent-results";
 import { StatusGroupSchema } from "./issues";
 import { WaitingItemSchema } from "./waiting";
 
@@ -37,6 +38,9 @@ export const BoardSchema = z.discriminatedUnion("ok", [
     fetchedAt: z.string(),
     // Waiting on you: agent requests first, then issues with the waiting label.
     waiting: z.array(WaitingItemSchema),
+    // Agent results: finished agents on open issues, newest first. null when Paseo's agents
+    // could not be read.
+    agentResults: z.array(AgentResultSchema).nullable(),
   }),
   // Without GitHub the waiting agents still show (their issues named from their labels).
   z.object({ ok: z.literal(false), failure: FailureSchema, waiting: z.array(WaitingItemSchema) }),

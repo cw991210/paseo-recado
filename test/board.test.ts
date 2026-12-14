@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { readBoard } from "../server/board";
+import { BoardSchema } from "../shared/board";
 import { issue } from "./helpers";
 
 const NOW = new Date("2026-02-03T04:05:06Z");
@@ -43,9 +44,74 @@ describe("readBoard", () => {
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
     });
-    expect(board).toMatchObject({ ok: true, shown: 1, agents: null });
+    expect(board).toMatchObject({ ok: true, shown: 1, agents: null, agentResults: null });
     expect(log).toHaveBeenCalled();
     expect(JSON.stringify(log.mock.calls)).not.toContain("SECRET-DETAIL");
+    log.mockRestore();
+  });
+
+  test("agent results come from the whole open search, so an issue with status Done keeps its result", async () => {
+    const board = await readBoard({
+      search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" }), issue({ number: 2, status: "Done" })], total: 2, capped: false }),
+      listAgents: async () => [
+        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", pending: [] },
+        { id: "b", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [] },
+      ],
+      listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
+      waitingLabel: async () => "waiting-on-user",
+      now: () => NOW,
+    });
+    if (!board.ok) throw new Error("expected ok");
+    expect(board.agentResults).toEqual([
+      { agentId: "a", repo: "octo-org/widgets", number: 2, title: "Issue 2", issueUrl: "https://github.com/octo-org/widgets/issues/2", labels: [], finishedAt: "2026-02-03T04:00:00Z" },
+    ]);
+  });
+
+  test("an idle agent with a pending request is in the banner, not the results; another agent's request keeps this one a result", async () => {
+    const ask = { id: "r", name: "AskUserQuestion", kind: "question", title: null, question: "Keep it?" };
+    const board = await readBoard({
+      search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" }), issue({ number: 2, status: "Todo" })], total: 2, capped: false }),
+      listAgents: async () => [
+        { id: "asking", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", pending: [ask] },
+        { id: "done", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T03:00:00Z", pending: [] },
+      ],
+      listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
+      waitingLabel: async () => "waiting-on-user",
+      now: () => NOW,
+    });
+    if (!board.ok) throw new Error("expected ok");
+    expect(board.waiting.map((w) => [w.agentId, w.number])).toEqual([["asking", 1]]);
+    expect(board.agentResults?.map((r) => [r.agentId, r.number])).toEqual([["done", 2]]);
+  });
+
+  test.each([
+    ["a result without a finish time", [{ id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, pending: [] }], 1],
+    ["no results", [], 0],
+  ])("the board RPC schema accepts %s", async (_name, agents, count) => {
+    const board = await readBoard({
+      search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" })], total: 1, capped: false }),
+      listAgents: async () => agents,
+      listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
+      waitingLabel: async () => "waiting-on-user",
+      now: () => NOW,
+    });
+    const parsed = BoardSchema.parse(board);
+    if (!parsed.ok) throw new Error("expected ok");
+    expect(parsed.agentResults).toHaveLength(count);
+  });
+
+  test("the board RPC schema accepts unreadable agents (null results)", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const board = await readBoard({
+      search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" })], total: 1, capped: false }),
+      listAgents: async () => {
+        throw new Error("down");
+      },
+      listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
+      waitingLabel: async () => "waiting-on-user",
+      now: () => NOW,
+    });
+    expect(BoardSchema.parse(board)).toMatchObject({ ok: true, agentResults: null });
     log.mockRestore();
   });
 

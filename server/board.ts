@@ -5,6 +5,7 @@ import type { ProjectRepos } from "./repos";
 import type { SearchResult } from "./github";
 import { DEFAULT_WAITING_LABEL } from "../shared/waiting";
 import { waitingItems } from "./waiting";
+import { agentResults } from "./agent-results";
 
 export type BoardDeps = {
   search: () => Promise<SearchResult>;
@@ -47,6 +48,7 @@ export async function readBoard(deps: BoardDeps): Promise<Board> {
     fetchedAt: deps.now().toISOString(),
     // Only issues on screen, so tapping a label item always finds its page.
     waiting: waitingItems(agents, groups.flatMap((g) => g.issues), label),
+    agentResults: agentResults(agents, search.issues),
   };
 }
 

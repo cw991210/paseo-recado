@@ -1,5 +1,6 @@
 // The list's repository and label filters, ported from the issue-board web app (repo-filter.ts).
 // Recado searches all of GitHub, so a repository is kept as its full "owner/name".
+import type { AgentResult } from "./agent-results";
 import type { StatusGroup } from "./issues";
 
 /** One repository chip. */
@@ -81,16 +82,26 @@ export function labelOptions(groups: StatusGroup[], selected: string[]): LabelOp
  */
 export function filterGroups(groups: StatusGroup[], repos: string[], labels: string[]): StatusGroup[] {
   if (!repos.length && !labels.length) return groups;
-  const shownRepos = new Set(repos.map(fold));
-  const shownLabels = new Set(labels);
+  const shown = matcher(repos, labels);
   return groups.map((group) => ({
     ...group,
-    issues: group.issues.filter(
-      (issue) =>
-        (!repos.length || shownRepos.has(fold(issue.repo))) &&
-        (!labels.length || issue.labels.some((label) => shownLabels.has(label.name))),
-    ),
+    issues: group.issues.filter((issue) => shown(issue.repo, issue.labels.map((l) => l.name))),
   }));
+}
+
+/** The Agent results whose issue the filters show, as in the web app; all when nothing is selected. */
+export function filterResults(results: AgentResult[], repos: string[], labels: string[]): AgentResult[] {
+  if (!repos.length && !labels.length) return results;
+  const shown = matcher(repos, labels);
+  return results.filter((r) => shown(r.repo, r.labels));
+}
+
+// Any selected repository AND any selected label; an empty side does not narrow.
+function matcher(repos: string[], labels: string[]) {
+  const shownRepos = new Set(repos.map(fold));
+  const shownLabels = new Set(labels);
+  return (repo: string, names: string[]) =>
+    (!repos.length || shownRepos.has(fold(repo))) && (!labels.length || names.some((name) => shownLabels.has(name)));
 }
 
 /** The names with `name` added, or removed when it is already there. */
