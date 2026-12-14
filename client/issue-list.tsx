@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { AgentRow } from "../shared/board";
 import type { Issue, StatusGroup } from "../shared/issues";
-import { type ListRow, type RepoSection, type TreeLine, repoSections, treeLines } from "../shared/layout";
+import { type ListRow, type ParentGroup, type RepoSection, type TreeLine, refNumber, repoSections, subIssueText, treeLines } from "../shared/layout";
 import { LabelDot, StatusGlyph } from "./glyphs";
 import type { Palette } from "./palette";
 
@@ -45,10 +45,9 @@ export function IssueList({ groups, agents, p, selected, onOpen, wide }: { group
 }
 
 function Section({ section, open, toggle, agents, p, selected, onOpen, wide }: { section: RepoSection; open: boolean; toggle(): void; agents: Record<string, AgentRow[]> | null; p: Palette; wide: boolean } & Select) {
-  const lines = treeLines(section.rows);
   const mix = section.mix.map((m) => `${m.count} ${m.name}`).join(", ");
   return (
-    <View accessibilityRole="list" accessibilityLabel={`${section.name}, ${section.open} open`}>
+    <View>
       <Pressable
         onPress={toggle}
         accessibilityRole="button"
@@ -64,10 +63,60 @@ function Section({ section, open, toggle, agents, p, selected, onOpen, wide }: {
         </View>
       </Pressable>
       {open
-        ? section.rows.map((row, i) => (
-            <Row key={row.key} row={row} repo={section.name} lines={lines[i]} agents={agents?.[row.issue.url.toLowerCase()]?.length ?? 0} p={p} selected={selected === row.issue.url} onOpen={onOpen} wide={wide} />
-          ))
+        ? section.groups.map((group) => {
+            const lines = treeLines(group.rows);
+            return (
+              <View key={group.parent ? `${group.parent.repo}#${group.parent.number}` : ""} accessibilityRole="list" accessibilityLabel={groupLabel(section, group)}>
+                {group.heading ? <GroupHeading group={group} repo={section.repo} p={p} /> : null}
+                {group.rows.map((row, i) => (
+                  <Row key={row.key} row={row} repo={section.name} lines={lines[i]} agents={agents?.[row.issue.url.toLowerCase()]?.length ?? 0} p={p} selected={selected === row.issue.url} onOpen={onOpen} wide={wide} />
+                ))}
+              </View>
+            );
+          })
         : null}
+    </View>
+  );
+}
+
+/** The group's name for screen readers: "app issues under #2 Spec", as the web list. */
+function groupLabel(section: RepoSection, group: ParentGroup): string {
+  if (!group.heading) return `${section.name} issues`;
+  return group.parent ? `${section.name} issues under ${refNumber(group.parent, section.repo)} ${group.parent.title}` : `${section.name} issues without a parent`;
+}
+
+/** A parent group's heading: a band naming the parent, its number at the end (owner picked B, 2026-12-14). */
+function GroupHeading({ group, repo, p }: { group: ParentGroup; repo: string; p: Palette }) {
+  const parent = group.parent;
+  return (
+    <View
+      accessibilityRole="header"
+      accessibilityLabel={parent ? `Parent: ${refNumber(parent, repo)} ${parent.title}` : "No parent"}
+      style={{ minHeight: 32, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: PAD + 4, paddingRight: PAD, backgroundColor: p.raised, borderBottomWidth: 1, borderBottomColor: p.border }}
+    >
+      {parent ? (
+        <>
+          <Icon name="Layers" size={13} color={p.muted} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: p.fg, fontSize: p.fontSize.sm, fontWeight: "600" }}>
+            {parent.title}
+          </Text>
+          <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>{refNumber(parent, repo)}</Text>
+        </>
+      ) : (
+        <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontWeight: "600" }}>No parent</Text>
+      )}
+    </View>
+  );
+}
+
+/** Sub-issue progress, "2/4" after a checklist glyph. */
+function Progress({ sub, p, fade }: { sub: { completed: number; total: number }; p: Palette; fade: number }) {
+  return (
+    <View accessibilityLabel={subIssueText(sub)} style={{ flexDirection: "row", alignItems: "center", gap: 3, opacity: fade }}>
+      <Icon name="ListChecks" size={13} color={p.muted} />
+      <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>
+        {sub.completed}/{sub.total}
+      </Text>
     </View>
   );
 }
@@ -90,6 +139,7 @@ function Row({ row, repo, lines, agents, p, selected, onOpen, wide }: { row: Lis
     `${row.statusName}, ${repo} number ${issue.number}`,
     issue.blocked ? `blocked by ${issue.blockedByCount} open issue${issue.blockedByCount > 1 ? "s" : ""}` : null,
     row.unblocks ? `finishing it unblocks ${row.unblocks}` : null,
+    issue.subIssues ? subIssueText(issue.subIssues) : null,
     issue.labels.length ? `labels ${issue.labels.map((l) => l.name).join(", ")}` : null,
     agents ? `${agents} agent${agents > 1 ? "s" : ""}` : null,
   ].filter(Boolean).join(", ");
@@ -114,6 +164,7 @@ function Row({ row, repo, lines, agents, p, selected, onOpen, wide }: { row: Lis
             <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>#{issue.number}</Text>
             {issue.blocked ? <Text style={{ color: p.danger, fontSize: p.fontSize.sm }}>blocked{row.otherBlockers > 0 ? ` +${row.otherBlockers}` : ""}</Text> : null}
           </View>
+          {issue.subIssues ? <Progress sub={issue.subIssues} p={p} fade={fade} /> : null}
           {row.start ? <Text style={{ color: p.accent, fontSize: p.fontSize.sm, fontWeight: "600" }}>Start here</Text> : null}
           {row.unblocks > 0 ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 3, opacity: fade }}>
