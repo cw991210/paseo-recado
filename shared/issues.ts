@@ -2,6 +2,10 @@ import { z } from "zod";
 
 export const LabelSchema = z.object({ name: z.string(), color: z.string() });
 
+// Another issue an issue points to: its parent or an issue blocking it.
+export const IssueRefSchema = z.object({ repo: z.string(), number: z.number().int(), title: z.string() });
+export type IssueRef = z.infer<typeof IssueRefSchema>;
+
 export const IssueSchema = z.object({
   repo: z.string(),
   number: z.number().int(),
@@ -10,6 +14,15 @@ export const IssueSchema = z.object({
   createdAt: z.string(),
   status: z.string().nullable(),
   labels: z.array(LabelSchema),
+  // At least one open issue blocks this one, by GitHub's own count.
+  blocked: z.boolean(),
+  // Open blockers among the first 20 blockers GitHub returns; blockedByCount is the full open
+  // count, so the list can be shorter.
+  blockedBy: z.array(IssueRefSchema),
+  blockedByCount: z.number().int(),
+  // null when the issue has no sub-issues.
+  subIssues: z.object({ completed: z.number().int(), total: z.number().int() }).nullable(),
+  parent: IssueRefSchema.nullable(),
 });
 export type Issue = z.infer<typeof IssueSchema>;
 

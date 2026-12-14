@@ -1,28 +1,34 @@
-import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow } from "../shared/board";
-import type { Issue, StatusGroup } from "../shared/issues";
-import { LabelDot, StatusGlyph } from "./glyphs";
+import type { Issue } from "../shared/issues";
+import { clampListWidth, DEFAULT_LIST_WIDTH } from "../shared/layout";
+import { listWidthSettings } from "../shared/settings";
+import { Divider } from "./divider";
+import { IssueList } from "./issue-list";
 import { IssuePage } from "./issue-page";
 import { AddScreen } from "./add";
 import { StartScreen } from "./start";
 import { type Palette, palette } from "./palette";
 import { relative } from "./time";
+import { openExternal } from "./web";
 import { WaitingBanner } from "./waiting-banner";
 
 // As the web app: the list refreshes every minute.
 export const REFRESH_MS = 60_000;
 
-const MAX_LABEL_DOTS = 3;
-
-// Width of the list on wide screens, next to the selected issue.
-const LIST_WIDTH = 380;
+// From this list width rows show label names, as the web list does.
+const WIDE_LIST = 640;
 
 export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   const p = palette(theme);
+  const listWidth = useListWidth();
+  // The list's own width decides, as the web list's container query does (a wide phone too).
+  const [listBox, setListBox] = useState(0);
+  const wide = listBox >= WIDE_LIST;
   const readBoard = useRpc(boardRpc);
   const query = useQuery({
     queryKey: ["recado", "board"],
@@ -79,12 +85,12 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   );
 
   let body;
-  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} banner={banner} p={p} selected={opened?.url ?? null} onOpen={setOpened} />;
+  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
   const list = (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} refreshControl={refresh}>
+    <ScrollView style={{ flex: 1 }} onLayout={(event) => setListBox(event.nativeEvent.layout.width)} contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }} refreshControl={refresh}>
       {body}
     </ScrollView>
   );
@@ -128,6 +134,12 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
         setStarting(true);
       }}
       onAdd={() => setAdding(true)}
+      openBlocker={(url) => {
+        // A blocker on the list opens its page here; any other opens on GitHub.
+        const found = board ? findIssue(board, url) : null;
+        if (found) setOpened(found);
+        else void openExternal(url);
+      }}
     />
   ) : null;
 
@@ -141,8 +153,9 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
     );
   }
   return (
-    <View style={{ flex: 1, flexDirection: "row", backgroundColor: p.bg }}>
-      <View style={{ width: LIST_WIDTH, borderRightWidth: 1, borderRightColor: p.border }}>{list}</View>
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: p.bg }} onLayout={(event) => listWidth.setTotal(event.nativeEvent.layout.width)}>
+      <View style={{ width: listWidth.width }}>{list}</View>
+      <Divider width={listWidth.width} p={p} onMove={listWidth.drag} onEnd={listWidth.drop} />
       <View style={{ flex: 1 }}>
         {page ?? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 32 }}>
@@ -166,7 +179,46 @@ function findIssue(board: Extract<Board, { ok: true }>, url: string): Issue | nu
 
 type Select = { selected: string | null; onOpen(issue: Issue): void };
 
-function BoardView({ board, stale, banner, p, selected, onOpen }: { board: Board; stale: boolean; banner: ReactNode; p: Palette } & Select) {
+/**
+ * The list's width on wide screens: the width last dragged on this device, kept inside the window
+ * as it resizes (the list and the issue page each keep a minimum).
+ */
+function useListWidth() {
+  const saved = useSettings(listWidthSettings);
+  // Dragged this session; it wins over the saved value, so a failed save never moves the bar back.
+  const [dragged, setDragged] = useState<number | null>(null);
+  // Dropped and not yet saved. Saves run one at a time, each on the revision the last one left,
+  // so a quick second drop is never lost to a revision conflict.
+  const [unsaved, setUnsaved] = useState<number | null>(null);
+  // State, not a ref: the end of a save must render again, so a drop made meanwhile gets saved.
+  const [inFlight, setInFlight] = useState(false);
+  const [total, setTotal] = useState(0);
+  const ready = saved.status === "ready";
+  const revision = ready ? saved.revision : null;
+  useEffect(() => {
+    if (unsaved === null || !ready || revision === null || inFlight || saved.saving) return;
+    setInFlight(true);
+    void saved.save({ width: unsaved }, revision).then(() => {
+      // A failed save is not retried; the next drop tries again.
+      setUnsaved((now) => (now === unsaved ? null : now));
+      setInFlight(false);
+    });
+  }, [unsaved, ready, revision, saved, inFlight]);
+  const remembered = ready ? saved.values.width : null;
+  const wanted = dragged ?? remembered ?? DEFAULT_LIST_WIDTH;
+  const fit = (w: number) => (total > 0 ? clampListWidth(w, total) : w);
+  return {
+    width: fit(wanted),
+    setTotal,
+    drag: (w: number) => setDragged(fit(w)),
+    drop: (w: number) => {
+      setDragged(fit(w));
+      setUnsaved(fit(w));
+    },
+  };
+}
+
+function BoardView({ board, stale, banner, p, wide, selected, onOpen }: { board: Board; stale: boolean; banner: ReactNode; p: Palette; wide: boolean } & Select) {
   const staleNote = stale ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
       Could not refresh. This list may be out of date; pull to try again.
@@ -197,7 +249,7 @@ function BoardView({ board, stale, banner, p, selected, onOpen }: { board: Board
           p={p}
           icon="Inbox"
           title={allDone ? "Nothing to show" : "No open issues assigned to you"}
-          body={allDone ? "Your open assigned issues all have status Done, which Recado leaves out." : "Issues assigned to you on GitHub show up here, grouped by status."}
+          body={allDone ? "Your open assigned issues all have status Done, which Recado leaves out." : "Issues assigned to you on GitHub show up here, grouped by repository."}
         />
         {cappedNote ? <View style={{ paddingHorizontal: 16, alignItems: "center" }}>{cappedNote}</View> : null}
       </View>
@@ -214,10 +266,8 @@ function BoardView({ board, stale, banner, p, selected, onOpen }: { board: Board
           {cappedNote}
         </View>
         {banner}
-        {board.groups.map((group) => (
-          <Group key={group.key} group={group} agents={board.agents} p={p} selected={selected} onOpen={onOpen} />
-        ))}
       </View>
+      <IssueList groups={board.groups} agents={board.agents} p={p} wide={wide} selected={selected} onOpen={onOpen} />
     </View>
   );
 }
@@ -232,67 +282,6 @@ function UpdatedAt({ iso }: { iso: string }) {
 }
 
 
-function Group({ group, agents, p, selected, onOpen }: { group: StatusGroup; agents: Record<string, AgentRow[]> | null; p: Palette } & Select) {
-  return (
-    <View accessibilityRole="list" accessibilityLabel={`${group.name}, ${group.issues.length} issues`}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <StatusGlyph statusKey={group.key} p={p} />
-        <Text style={{ color: p.fg, fontSize: p.fontSize.base, fontWeight: "600" }}>{group.name}</Text>
-        <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>{group.issues.length}</Text>
-      </View>
-      {group.issues.length > 0 ? (
-        <View style={{ borderRadius: 12, borderWidth: 1, borderColor: p.border, backgroundColor: p.raised, overflow: "hidden" }}>
-          {group.issues.map((issue, i) => (
-            <Row key={issue.url} issue={issue} agents={agents?.[issue.url.toLowerCase()]?.length ?? 0} first={i === 0} p={p} selected={selected === issue.url} onOpen={onOpen} />
-          ))}
-        </View>
-      ) : (
-        <Text style={{ color: p.muted, fontSize: p.fontSize.sm, paddingLeft: 24 }}>None</Text>
-      )}
-    </View>
-  );
-}
-
-function Row({ issue, agents, first, p, selected, onOpen }: { issue: Issue; agents: number; first: boolean; p: Palette; selected: boolean; onOpen(issue: Issue): void }) {
-  const repoName = issue.repo.split("/")[1] ?? issue.repo;
-  const labels = issue.labels.slice(0, MAX_LABEL_DOTS);
-  const a11y = [
-    issue.title,
-    `${repoName} number ${issue.number}`,
-    issue.labels.length ? `labels ${issue.labels.map((l) => l.name).join(", ")}` : null,
-    agents ? `${agents} agent${agents > 1 ? "s" : ""}` : null,
-  ].filter(Boolean).join(", ");
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      accessibilityState={{ selected }}
-      onPress={() => onOpen(issue)}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        paddingHorizontal: 14,
-        minHeight: 44,
-        borderTopWidth: first ? 0 : 1,
-        borderTopColor: p.border,
-        backgroundColor: selected || pressed ? p.border : undefined,
-      })}
-    >
-      <Text numberOfLines={1} style={{ color: p.fg, fontSize: p.fontSize.base, flex: 1 }}>{issue.title}</Text>
-      {labels.map((l) => <LabelDot key={l.name} color={l.color} p={p} />)}
-      {agents > 0 ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-          <Icon name="Bot" size={14} color={p.accent} />
-          <Text style={{ color: p.accent, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>{agents}</Text>
-        </View>
-      ) : null}
-      <Text numberOfLines={1} style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"], maxWidth: 120 }}>
-        {repoName} #{issue.number}
-      </Text>
-    </Pressable>
-  );
-}
 
 const FAILURES: Record<BoardFailure, { icon: string; title: string; body: string }> = {
   gh_missing: {

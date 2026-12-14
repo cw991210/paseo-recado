@@ -30,7 +30,7 @@
     "vitest": "^3.2.7",
     "zod": "^4.4.3"
   },
-  "description": "Recado: your assigned GitHub issues, by status, in Paseo on your phone and desktop",
+  "description": "Recado: your assigned GitHub issues, by repository, in Paseo on your phone and desktop",
   "keywords": [
     "paseo",
     "paseo-plugin",

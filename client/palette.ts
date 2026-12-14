@@ -13,6 +13,7 @@ export type Palette = {
   accentFg: string;
   warning: string;
   success: string;
+  danger: string;
   dark: boolean;
   fontSize: { sm: number; base: number; lg: number };
 };
@@ -38,6 +39,7 @@ export function palette(theme: Theme): Palette {
     accentFg: c.accentForeground,
     warning: c.statusWarning,
     success: c.statusSuccess,
+    danger: c.statusDanger,
     dark: luminance(c.surface0) < 0.4,
     fontSize: {
       sm: theme.fontSize?.sm ?? 13,

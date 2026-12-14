@@ -185,7 +185,8 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const project = projects?.find((pr) => pr.id === projectId) ?? null;
   const prompt = buildPrompt(choice.skills, issue.url, extra);
   const extraTooLong = extra.length > MAX_EXTRA || extra.includes("\u0000");
-  const canSubmit = found !== null && project !== null && !extraTooLong;
+  // The issue page offers no start on a blocked issue; a refresh may block it while this is open.
+  const canSubmit = found !== null && project !== null && !extraTooLong && !issue.blocked;
   const fullAccess = found?.provider.modes.find((m) => m.id === choice.mode)?.fullAccess ?? false;
   const effortLabel = found?.model.efforts.find((e) => e.id === choice.effort)?.label ?? null;
   const modelLabel = found?.model.label ?? choice.model;
@@ -264,6 +265,11 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
       {header}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 20 }} keyboardShouldPersistTaps="handled">
         <Text numberOfLines={3} style={{ color: p.fg, fontSize: p.fontSize.lg, fontWeight: "600", lineHeight: 23 }}>{issue.title}</Text>
+        {issue.blocked ? (
+          <Text accessibilityRole="alert" style={{ color: p.warning, fontSize: p.fontSize.sm }}>
+            This issue is now blocked by an open issue. Go back to see what blocks it.
+          </Text>
+        ) : null}
         {projects && (projects.length > 1 || (projects.length === 1 && picked === null)) ? <ProjectPicker projects={projects} value={projectId} onChange={setProjectId} disabled={pending} p={p} /> : null}
         {expanded ? (
           <FullForm

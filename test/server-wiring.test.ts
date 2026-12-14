@@ -3,7 +3,9 @@ import contribute from "../index.server";
 import * as settings from "../shared/settings";
 
 describe("server wiring", () => {
-  test("every settings document the client uses is registered on the server (Paseo serves only those)", () => {
+  // Paseo serves a host settings document only once the server registers it, and refuses to load
+  // a plugin whose server registers a device one ("Device settings belong to the client").
+  test("every host settings document is registered on the server, and no device one", () => {
     const registered: string[] = [];
     const handled: string[] = [];
     const server = {
@@ -15,10 +17,11 @@ describe("server wiring", () => {
     };
     contribute(server as never);
     const defined = (Object.values(settings) as unknown[])
-      .filter((v): v is { id: string; scope: string } => typeof v === "object" && v !== null && "scope" in v && "id" in v)
-      .map((d) => d.id);
-    expect(defined.length).toBeGreaterThan(0);
-    expect(registered.sort()).toEqual(defined.sort());
+      .filter((v): v is { id: string; scope: string } => typeof v === "object" && v !== null && "scope" in v && "id" in v);
+    const host = defined.filter((d) => d.scope === "host").map((d) => d.id);
+    expect(host.length).toBeGreaterThan(0);
+    expect(defined.some((d) => d.scope === "device")).toBe(true);
+    expect(registered.sort()).toEqual(host.sort());
     expect(handled).toEqual(expect.arrayContaining(["recado.board", "recado.issue-text", "recado.catalog", "recado.start"]));
   });
 });

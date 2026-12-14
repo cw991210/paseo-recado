@@ -29,9 +29,11 @@ export type IssuePageProps = {
   onStart(): void;
   // Opens the page that adds the issue's repository to Paseo.
   onAdd(): void;
+  // Opens a blocker by its GitHub URL: its page here when it is on the list, else GitHub.
+  openBlocker(url: string): void;
 };
 
-export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh, onStart, onAdd }: IssuePageProps) {
+export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAgent, onRefresh, onStart, onAdd, openBlocker }: IssuePageProps) {
   const readText = useRpc(issueTextRpc);
   const text = useQuery({
     queryKey: ["recado", "issue-text", issue.url],
@@ -64,6 +66,7 @@ export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAge
           </View>
         ) : null}
         <Header issue={issue} projects={projects} p={p} />
+        <Blockers issue={issue} p={p} open={openBlocker} />
         <Agents agents={agents} p={p} openAgent={openAgent} />
         <Conversation state={text} p={p} onRetry={() => void text.refetch()} />
       </ScrollView>
@@ -124,6 +127,43 @@ function SectionTitle({ children, p }: { children: string; p: Palette }) {
     <Text accessibilityRole="header" style={{ color: p.muted, fontSize: p.fontSize.sm, fontWeight: "600", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>
       {children}
     </Text>
+  );
+}
+
+/** The open issues blocking this one, each opening its issue. GitHub lists at most 20. */
+function Blockers({ issue, p, open }: { issue: Issue; p: Palette; open(url: string): void }) {
+  if (!issue.blocked) return null;
+  const unlisted = issue.blockedByCount - issue.blockedBy.length;
+  return (
+    <View>
+      <SectionTitle p={p}>{`Blocked by · ${issue.blockedByCount}`}</SectionTitle>
+      {issue.blockedBy.length > 0 ? (
+        <View style={{ borderRadius: 12, borderWidth: 1, borderColor: p.border, backgroundColor: p.raised, overflow: "hidden" }}>
+          {issue.blockedBy.map((b, i) => {
+            const where = b.repo === issue.repo ? `#${b.number}` : `${b.repo.split("/")[1] ?? b.repo} #${b.number}`;
+            return (
+              <Pressable
+                key={`${b.repo}#${b.number}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${b.title}, ${where}`}
+                onPress={() => open(`https://github.com/${b.repo}/issues/${b.number}`)}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 48, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: p.border, backgroundColor: pressed ? p.border : undefined })}
+              >
+                <Icon name="Lock" size={14} color={p.danger} />
+                <Text numberOfLines={1} style={{ color: p.fg, fontSize: p.fontSize.base, flex: 1 }}>{b.title}</Text>
+                <Text numberOfLines={1} style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"], maxWidth: 140 }}>{where}</Text>
+                <Icon name="ChevronRight" size={16} color={p.muted} />
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {unlisted > 0 ? (
+        <Text style={{ color: p.muted, fontSize: p.fontSize.sm, marginTop: 6 }}>
+          {issue.blockedBy.length > 0 ? `${unlisted} more not listed here. Open on GitHub to see them.` : "Open on GitHub to see them."}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -254,8 +294,13 @@ function StartBar({ issue, agents, projects, dropped, p, onStart, onAdd }: { iss
       </View>
     );
   }
+  // As in the web app (#41): an agent never starts on an issue that has to wait.
+  const first = issue.blockedBy[0];
+  const blockedNote = `Blocked by ${first ? `#${first.number}` : "an open issue"}${issue.blockedByCount > 1 ? ` and ${issue.blockedByCount - 1} more` : ""}. Finish ${issue.blockedByCount > 1 ? "them" : "it"} first.`;
   const note = dropped
     ? "This issue is no longer in your open list."
+    : issue.blocked
+      ? blockedNote
     : projects === null
       ? "Could not tell which Paseo project holds this repository. Pull to try again."
       : null;
