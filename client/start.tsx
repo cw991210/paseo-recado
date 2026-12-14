@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { ProjectRow } from "../shared/board";
 import { type Catalog, catalogRpc, findChoice, providerOf } from "../shared/catalog";
-import type { Issue } from "../shared/issues";
+import { type Issue, isDone } from "../shared/issues";
 import { lastStartSettings, recadoSettings } from "../shared/settings";
 import { type Choice, canOpen, openOn, pickModel } from "../shared/start-form";
 import { buildPrompt, MAX_EXTRA, MAX_SKILLS, type StartError, type StartInput, startRpc } from "../shared/start";
@@ -185,8 +185,10 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const project = projects?.find((pr) => pr.id === projectId) ?? null;
   const prompt = buildPrompt(choice.skills, issue.url, extra);
   const extraTooLong = extra.length > MAX_EXTRA || extra.includes("\u0000");
-  // The issue page offers no start on a blocked issue; a refresh may block it while this is open.
-  const canSubmit = found !== null && project !== null && !extraTooLong && !issue.blocked;
+  // The issue page offers no start on a blocked or Done issue; a refresh may change that while
+  // this is open. (The server refuses closed issues itself.)
+  const done = isDone(issue);
+  const canSubmit = found !== null && project !== null && !extraTooLong && !issue.blocked && !done;
   const fullAccess = found?.provider.modes.find((m) => m.id === choice.mode)?.fullAccess ?? false;
   const effortLabel = found?.model.efforts.find((e) => e.id === choice.effort)?.label ?? null;
   const modelLabel = found?.model.label ?? choice.model;
@@ -265,7 +267,11 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
       {header}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 20 }} keyboardShouldPersistTaps="handled">
         <Text numberOfLines={3} style={{ color: p.fg, fontSize: p.fontSize.lg, fontWeight: "600", lineHeight: 23 }}>{issue.title}</Text>
-        {issue.blocked ? (
+        {done ? (
+          <Text accessibilityRole="alert" style={{ color: p.warning, fontSize: p.fontSize.sm }}>
+            {issue.closedAt !== null ? "This issue is now closed." : "This issue's status is now Done."} No agent can start on it.
+          </Text>
+        ) : issue.blocked ? (
           <Text accessibilityRole="alert" style={{ color: p.warning, fontSize: p.fontSize.sm }}>
             This issue is now blocked by an open issue. Go back to see what blocks it.
           </Text>

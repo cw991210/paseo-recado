@@ -83,6 +83,7 @@ describe("searchAssignedIssues", () => {
       title: "Issue 5",
       url: "https://github.com/octo-org/widgets/issues/5",
       createdAt: "2026-01-02T03:04:05Z",
+      closedAt: null,
       status: null,
       labels: [{ name: "bug", color: "d73a4a" }],
       blocked: false,

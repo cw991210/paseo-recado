@@ -6,7 +6,7 @@ import { agentListOptions, readAgents } from "./server/agents";
 import { readBoard } from "./server/board";
 import { readCatalog, type Snapshot } from "./server/catalog";
 import { realExec } from "./server/exec";
-import { searchAssignedIssues } from "./server/github";
+import { searchAssignedIssues, searchClosedIssues } from "./server/github";
 import { readIssueText } from "./server/issue-text";
 import { projectRepos } from "./server/repos";
 import { createStarter, type StartDeps } from "./server/start";
@@ -64,6 +64,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(boardRpc, async (_input, { paseo }) =>
     readBoard({
       search: () => searchAssignedIssues(realExec),
+      searchClosed: () => searchClosedIssues(realExec),
       listAgents: () => readAgents((cursor) => paseo.agents.list(agentListOptions(cursor))),
       listProjects: listProjects(paseo),
       waitingLabel: async () => {

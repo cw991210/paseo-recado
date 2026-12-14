@@ -7,6 +7,7 @@ export function issue(over: Partial<Issue> & { number: number }): Issue {
     title: `Issue ${over.number}`,
     url: `https://github.com/${repo}/issues/${over.number}`,
     createdAt: "2026-01-01T00:00:00Z",
+    closedAt: null,
     status: null,
     labels: [],
     blocked: false,

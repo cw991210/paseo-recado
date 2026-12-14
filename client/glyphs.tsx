@@ -8,11 +8,14 @@ const STATUS_ICON: Record<string, string> = {
   todo: "Circle",
   "in progress": "CircleDot",
   "in review": "CircleDotDashed",
+  done: "CircleCheck",
 };
 
 function statusColor(key: string, p: Palette): string {
   if (key === "in progress") return p.warning;
   if (key === "in review") return p.success;
+  // As in the web app, where Done takes the accent colour.
+  if (key === "done") return p.accent;
   return p.muted;
 }
 

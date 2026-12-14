@@ -2,10 +2,11 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { AgentRow } from "../shared/board";
-import type { Issue, StatusGroup } from "../shared/issues";
+import { DONE_KEY, type Issue, type StatusGroup } from "../shared/issues";
 import { type ListRow, type ParentGroup, type RepoSection, type TreeLine, refNumber, repoSections, subIssueText, treeLines } from "../shared/layout";
 import { LabelDot, StatusGlyph } from "./glyphs";
 import type { Palette } from "./palette";
+import { closedText } from "./time";
 
 // Indent per dependency level, as in the web list.
 const INDENT = 12;
@@ -23,28 +24,34 @@ const MAX_LABELS = 3;
 type Select = { selected: string | null; onOpen(issue: Issue): void };
 
 /**
- * The open issues as one section per repository (the owner picked two-line rows on 2026-12-14):
- * each section one dependency tree across statuses, blocked rows under their blocker with a line.
- * `wide` shows label names instead of dots, as the web list does from 640 points.
+ * The issues as one section per repository (the owner picked two-line rows on 2026-12-14): each
+ * section one dependency tree across statuses, blocked rows under their blocker with a line, then
+ * its Done issues folded behind one line (#74). `wide` shows label names instead of dots, as the
+ * web list does from 640 points.
  */
 export function IssueList({ groups, agents, p, selected, onOpen, wide }: { groups: StatusGroup[]; agents: Record<string, AgentRow[]> | null; p: Palette; wide: boolean } & Select) {
+  // Both kept while the screen is open, not across a reload, as in the web list.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (repo: string) =>
-    setFolded((now) => {
+  // Repositories whose Done part is unfolded; all start folded.
+  const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (set: typeof setFolded) => (repo: string) =>
+    set((now) => {
       const next = new Set(now);
       if (!next.delete(repo)) next.add(repo);
       return next;
     });
+  const toggle = flip(setFolded);
+  const toggleDone = flip(setDoneOpen);
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: p.border }}>
       {repoSections(groups).map((section) => (
-        <Section key={section.repo} section={section} open={!folded.has(section.repo)} toggle={() => toggle(section.repo)} agents={agents} p={p} selected={selected} onOpen={onOpen} wide={wide} />
+        <Section key={section.repo} section={section} open={!folded.has(section.repo)} toggle={() => toggle(section.repo)} doneOpen={doneOpen.has(section.repo)} toggleDone={() => toggleDone(section.repo)} agents={agents} p={p} selected={selected} onOpen={onOpen} wide={wide} />
       ))}
     </View>
   );
 }
 
-function Section({ section, open, toggle, agents, p, selected, onOpen, wide }: { section: RepoSection; open: boolean; toggle(): void; agents: Record<string, AgentRow[]> | null; p: Palette; wide: boolean } & Select) {
+function Section({ section, open, toggle, doneOpen, toggleDone, agents, p, selected, onOpen, wide }: { section: RepoSection; open: boolean; toggle(): void; doneOpen: boolean; toggleDone(): void; agents: Record<string, AgentRow[]> | null; p: Palette; wide: boolean } & Select) {
   const mix = section.mix.map((m) => `${m.count} ${m.name}`).join(", ");
   return (
     <View>
@@ -75,6 +82,60 @@ function Section({ section, open, toggle, agents, p, selected, onOpen, wide }: {
             );
           })
         : null}
+      {open && section.done.length > 0 ? <DoneFold section={section} open={doneOpen} toggle={toggleDone} p={p} selected={selected} onOpen={onOpen} /> : null}
+    </View>
+  );
+}
+
+/**
+ * A section's Done issues behind one quiet "N done" line in the rows' status column, folded by
+ * default (owner picked mockup A, 2026-12-14). Rows are muted and say when the issue closed; the
+ * selected one takes the normal title colour, since a muted row's grey fill alone barely shows.
+ */
+function DoneFold({ section, open, toggle, p, selected, onOpen }: { section: RepoSection; open: boolean; toggle(): void; p: Palette } & Select) {
+  const count = section.done.length;
+  const now = Date.now();
+  return (
+    <View>
+      <Pressable
+        onPress={toggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${section.name}, ${count} done`}
+        style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: PAD + LOCK + 6, paddingRight: PAD, borderBottomWidth: 1, borderBottomColor: p.border, backgroundColor: pressed ? p.border : undefined })}
+      >
+        <StatusGlyph statusKey={DONE_KEY} p={p} size={13} />
+        <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>{count} done</Text>
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={p.muted} />
+      </Pressable>
+      {open ? (
+        <View accessibilityRole="list" accessibilityLabel={`${section.name} done issues`}>
+          {section.done.map((issue) => {
+            const when = closedText(issue.closedAt, now);
+            return (
+              <Pressable
+                key={issue.url}
+                onPress={() => onOpen(issue)}
+                accessibilityRole="button"
+                accessibilityLabel={`${issue.title}, Done, ${section.name} number ${issue.number}, ${when}`}
+                accessibilityState={{ selected: selected === issue.url }}
+                style={({ pressed }) => ({ flexDirection: "row", gap: 6, paddingHorizontal: PAD, paddingTop: PAD_TOP, paddingBottom: 9, minHeight: 58, borderBottomWidth: 1, borderBottomColor: p.border, backgroundColor: selected === issue.url || pressed ? p.border : undefined })}
+              >
+                <View style={{ width: LOCK }} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text numberOfLines={1} style={{ color: selected === issue.url ? p.fg : p.muted, fontSize: p.fontSize.base, lineHeight: TITLE_LINE, fontWeight: "500" }}>{issue.title}</Text>
+                  {/* Not faded further: the number and the close time tell similar titles apart. */}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <StatusGlyph statusKey={DONE_KEY} p={p} size={13} />
+                    <Text style={{ color: p.muted, fontSize: p.fontSize.sm, fontVariant: ["tabular-nums"] }}>#{issue.number}</Text>
+                    <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>{when}</Text>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -124,6 +185,7 @@ function Progress({ sub, p, fade }: { sub: { completed: number; total: number };
 function mixColor(key: string, p: Palette): string {
   if (key === "in progress") return p.warning;
   if (key === "in review") return p.success;
+  if (key === DONE_KEY) return p.accent;
   return p.border;
 }
 
