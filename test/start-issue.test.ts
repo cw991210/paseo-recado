@@ -51,6 +51,14 @@ describe("readStartIssue", () => {
     }
   });
 
+  test("an open issue whose status is Done, in any case: not found, like a closed one", async () => {
+    for (const name of ["Done", "done", "DONE"]) {
+      expect(await readStartIssue(execOf(ok(body(open({ status: { name } })))).exec, URL)).toEqual({ ok: false, failure: "not_found" });
+    }
+    expect((await readStartIssue(execOf(ok(body(open({ status: { name: "In progress" } })))).exec, URL)).ok).toBe(true);
+    expect((await readStartIssue(execOf(ok(body(open({ status: null })))).exec, URL)).ok).toBe(true);
+  });
+
   test("a gh failure keeps its kind", async () => {
     expect(await readStartIssue(execOf({ code: 4, stdout: "", stderr: "run gh auth login" }).exec, URL)).toEqual({ ok: false, failure: "gh_signed_out" });
     expect(await readStartIssue(execOf(ok("not json")).exec, URL)).toEqual({ ok: false, failure: "github_error" });
