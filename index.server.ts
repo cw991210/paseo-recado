@@ -15,7 +15,7 @@ import { addOptionsRpc, addRpc, finderRpc, foldersRpc } from "./shared/add";
 import { boardRpc } from "./shared/board";
 import { catalogRpc } from "./shared/catalog";
 import { issueTextRpc } from "./shared/issue-text";
-import { addFolderSettings, lastStartSettings, recadoSettings } from "./shared/settings";
+import { addFolderSettings, filterSettings, lastStartSettings, recadoSettings } from "./shared/settings";
 import { startRpc } from "./shared/start";
 import { DEFAULT_WAITING_LABEL } from "./shared/waiting";
 
@@ -35,6 +35,7 @@ export default function contribute(server: PluginServerContext) {
   // Only the client reads and writes it, but Paseo serves a settings document only once the
   // server registers it.
   server.registerSettings(lastStartSettings);
+  server.registerSettings(filterSettings);
   const addFolder = server.registerSettings(addFolderSettings);
   // One starter for the plugin's life, so it remembers request IDs across calls.
   const start = createStarter();

@@ -7,7 +7,9 @@ import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow
 import type { Issue } from "../shared/issues";
 import { clampListWidth, DEFAULT_LIST_WIDTH } from "../shared/layout";
 import { listWidthSettings } from "../shared/settings";
+import { filterGroups, labelOptions, repoOptions, toggled, toggledRepo } from "../shared/filters";
 import { Divider } from "./divider";
+import { FilterBar, type Filters, useFilters } from "./filter-bar";
 import { IssueList } from "./issue-list";
 import { IssuePage } from "./issue-page";
 import { AddScreen } from "./add";
@@ -35,6 +37,11 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
     queryFn: () => readBoard({}),
     refetchInterval: REFRESH_MS,
   });
+  const filters = useFilters();
+  // Another device's choice shows up with each refresh, timed or pulled.
+  useEffect(() => {
+    if (query.dataUpdatedAt) filters.reload();
+  }, [query.dataUpdatedAt]);
   const [pulling, setPulling] = useState(false);
   const onRefresh = () => {
     setPulling(true);
@@ -85,7 +92,7 @@ export function Home({ theme, layout, host, navigation }: PluginScreenProps) {
   );
 
   let body;
-  if (query.data) body = <BoardView board={query.data} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} />;
+  if (query.data) body = <BoardView board={query.data} filters={filters.value} setFilters={filters.set} stale={query.isRefetchError} banner={banner} p={p} wide={wide} selected={opened?.url ?? null} onOpen={setOpened} />;
   else if (query.isError) body = <Notice p={p} icon="Unplug" title="Recado is not answering" body="The Recado plugin on the computer running Paseo did not answer. Pull to try again." />;
   else body = <Notice p={p} icon="Loader" title="Loading your issues" body="" />;
 
@@ -218,7 +225,9 @@ function useListWidth() {
   };
 }
 
-function BoardView({ board, stale, banner, p, wide, selected, onOpen }: { board: Board; stale: boolean; banner: ReactNode; p: Palette; wide: boolean } & Select) {
+type FilterProps = { filters: Filters; setFilters(next: Filters): void };
+
+function BoardView({ board, filters, setFilters, stale, banner, p, wide, selected, onOpen }: { board: Board; stale: boolean; banner: ReactNode; p: Palette; wide: boolean } & Select & FilterProps) {
   const staleNote = stale ? (
     <Text style={{ color: p.warning, fontSize: p.fontSize.sm, paddingHorizontal: 16, paddingTop: 10 }}>
       Could not refresh. This list may be out of date; pull to try again.
@@ -255,19 +264,36 @@ function BoardView({ board, stale, banner, p, wide, selected, onOpen }: { board:
       </View>
     );
   }
+  // The filters narrow the list before it is laid out, so the tree, +N, unblock counts and the
+  // start mark follow them. The chips count the whole list; the banner ignores the filters.
+  const groups = filterGroups(board.groups, filters.repos, filters.labels);
+  const listed = groups.reduce((n, g) => n + g.issues.length, 0);
+  const filtering = filters.repos.length > 0 || filters.labels.length > 0;
   return (
-    <View style={{ gap: 20 }}>
+    <View style={{ gap: 16 }}>
       {staleNote}
-      <View style={{ paddingHorizontal: 16, gap: 20 }}>
+      <View style={{ paddingHorizontal: 16, gap: 16 }}>
         <View style={{ gap: 6, paddingTop: stale ? 0 : 10 }}>
           <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
-            {board.shown} open · <UpdatedAt iso={board.fetchedAt} />
+            {filtering ? `${listed} of ${board.shown}` : board.shown} open · <UpdatedAt iso={board.fetchedAt} />
           </Text>
           {cappedNote}
         </View>
         {banner}
+        <FilterBar
+          repos={repoOptions(board.groups, filters.repos)}
+          labels={labelOptions(board.groups, filters.labels)}
+          p={p}
+          toggleRepo={(repo) => setFilters({ ...filters, repos: toggledRepo(filters.repos, repo) })}
+          toggleLabel={(name) => setFilters({ ...filters, labels: toggled(filters.labels, name) })}
+          clearRepos={() => setFilters({ ...filters, repos: [] })}
+        />
       </View>
-      <IssueList groups={board.groups} agents={board.agents} p={p} wide={wide} selected={selected} onOpen={onOpen} />
+      {listed === 0 ? (
+        <Text style={{ color: p.muted, fontSize: p.fontSize.base, paddingHorizontal: 16 }}>No issues</Text>
+      ) : (
+        <IssueList groups={groups} agents={board.agents} p={p} wide={wide} selected={selected} onOpen={onOpen} />
+      )}
     </View>
   );
 }
