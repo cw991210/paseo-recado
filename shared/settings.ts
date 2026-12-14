@@ -50,3 +50,17 @@ export const listWidthSettings = defineSettings({
   version: 1,
   schema: z.object({ width: z.number().nullable().default(null) }),
 });
+
+/**
+ * The list's filters: repositories as full "owner/name", labels by name; empty shows everything.
+ * Kept on the host, so the phone and the Mac share one choice.
+ */
+export const filterSettings = defineSettings({
+  id: "filters",
+  scope: "host",
+  version: 1,
+  schema: z.object({
+    repos: z.array(z.string()).default([]),
+    labels: z.array(z.string()).default([]),
+  }),
+});
