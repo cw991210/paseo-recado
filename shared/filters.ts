@@ -1,7 +1,7 @@
 // The list's repository and label filters, ported from the issue-board web app (repo-filter.ts).
 // Recado searches all of GitHub, so a repository is kept as its full "owner/name".
 import type { AgentResult } from "./agent-results";
-import type { StatusGroup } from "./issues";
+import { DONE_KEY, type StatusGroup } from "./issues";
 
 /** One repository chip. */
 export type RepoOption = {
@@ -9,7 +9,7 @@ export type RepoOption = {
   repo: string;
   /** The chip's text: the name without its owner, or "owner/name" when another chip shares it. */
   name: string;
-  /** Open issues of the repository on the list, counted before filtering. */
+  /** Open issues of the repository on the list (Done not counted), counted before filtering. */
   count: number;
   selected: boolean;
 };
@@ -19,7 +19,7 @@ export type LabelOption = {
   name: string;
   /** The label's GitHub colour (six hex digits); null for a selected name with no issues. */
   color: string | null;
-  /** Open issues with the label on the list, counted before filtering. */
+  /** Open issues with the label on the list (Done not counted), counted before filtering. */
   count: number;
   selected: boolean;
 };
@@ -37,7 +37,7 @@ export function repoOptions(groups: StatusGroup[], selected: string[]): RepoOpti
   for (const group of groups) {
     for (const issue of group.issues) {
       const entry = found.get(fold(issue.repo)) ?? { repo: issue.repo, count: 0 };
-      entry.count += 1;
+      if (group.key !== DONE_KEY) entry.count += 1;
       found.set(fold(issue.repo), entry);
     }
   }
@@ -65,7 +65,7 @@ export function labelOptions(groups: StatusGroup[], selected: string[]): LabelOp
     for (const issue of group.issues) {
       for (const label of issue.labels) {
         const entry = found.get(label.name) ?? { color: label.color, count: 0 };
-        entry.count += 1;
+        if (group.key !== DONE_KEY) entry.count += 1;
         found.set(label.name, entry);
       }
     }

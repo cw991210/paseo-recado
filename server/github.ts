@@ -3,6 +3,18 @@ import type { Exec, ExecResult } from "./exec";
 
 export const ASSIGNED_QUERY = "is:issue is:open assignee:@me";
 
+/** Done holds issues closed this many days back, as in the web app. */
+export const DONE_QUERY_DAYS = 7;
+
+/** Issues assigned to me and closed in the last 7 days. Search cannot sort by close time, so all are fetched. */
+export function doneQuery(now: Date): string {
+  const since = new Date(now.getTime() - DONE_QUERY_DAYS * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return `assignee:@me is:closed is:issue closed:>=${since}`;
+}
+
+// Closed issues that were not real work stay off the list, as in the web app.
+const HIDDEN_STATE_REASONS = new Set(["NOT_PLANNED", "DUPLICATE"]);
+
 // GitHub search returns at most this many results, whatever issueCount says.
 export const SEARCH_CAP = 1000;
 
@@ -21,6 +33,8 @@ const SEARCH_QUERY = `query($q: String!, $after: String) {
         title
         url
         createdAt
+        closedAt
+        stateReason
         repository { nameWithOwner }
         status { name }
         labels(first: 20) { nodes { name color } }
@@ -39,6 +53,14 @@ export type SearchResult =
   | { ok: true; issues: Issue[]; total: number; capped: boolean }
   | { ok: false; failure: GitHubFailure };
 
+/**
+ * The closed search: issues to show in Done, and the URLs of issues closed as not planned or
+ * duplicate, which show nowhere (an open copy found by the other search is dropped too).
+ */
+export type ClosedSearchResult =
+  | { ok: true; issues: Issue[]; hidden: string[]; total: number; capped: boolean }
+  | { ok: false; failure: GitHubFailure };
+
 export class Failure extends Error {
   constructor(readonly failure: GitHubFailure | "not_found", why: string) {
     super(why);
@@ -49,9 +71,33 @@ type SearchOptions = { now?: () => number; budgetMs?: number };
 
 /** Every open issue assigned to the user `gh` is signed in as, following pagination. */
 export async function searchAssignedIssues(exec: Exec, opts: SearchOptions = {}): Promise<SearchResult> {
+  const result = await searchIssues(exec, ASSIGNED_QUERY, opts);
+  return result.ok ? { ok: true, issues: result.issues.map((i) => i.issue), total: result.total, capped: result.capped } : result;
+}
+
+/** Issues assigned to the same user and closed in the last 7 days, within their own time budget. */
+export async function searchClosedIssues(exec: Exec, opts: SearchOptions = {}): Promise<ClosedSearchResult> {
+  const result = await searchIssues(exec, doneQuery(new Date((opts.now ?? Date.now)())), opts);
+  if (!result.ok) return result;
+  // Search pages can overlap while issues close; keep the first copy of each issue.
+  const seen = new Set<string>();
+  const found = result.issues.filter((i) => {
+    const key = i.issue.url.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const shown = found.filter((i) => !HIDDEN_STATE_REASONS.has(i.stateReason ?? ""));
+  const hidden = found.filter((i) => HIDDEN_STATE_REASONS.has(i.stateReason ?? "")).map((i) => i.issue.url);
+  return { ok: true, issues: shown.map((i) => i.issue), hidden, total: result.total, capped: result.capped };
+}
+
+type Found = { issue: Issue; stateReason: string | null };
+
+async function searchIssues(exec: Exec, q: string, opts: SearchOptions) {
   const now = opts.now ?? Date.now;
   const deadline = now() + (opts.budgetMs ?? SEARCH_BUDGET_MS);
-  const issues: Issue[] = [];
+  const issues: Found[] = [];
   const seen = new Set<string>();
   let after: string | null = null;
   let total = 0;
@@ -59,7 +105,7 @@ export async function searchAssignedIssues(exec: Exec, opts: SearchOptions = {})
     do {
       const left = deadline - now();
       if (left <= 0) throw new Failure("github_error", "search took too long");
-      const page = await searchPage(exec, after, Math.min(PAGE_TIMEOUT_MS, left));
+      const page = await searchPage(exec, q, after, Math.min(PAGE_TIMEOUT_MS, left));
       issues.push(...page.issues);
       total = page.total;
       if (page.next !== null) {
@@ -73,16 +119,16 @@ export async function searchAssignedIssues(exec: Exec, opts: SearchOptions = {})
       // Log only reasons written here: gh's stdout holds issue titles, its stderr may name repositories.
       const failure = error.failure === "not_found" ? "github_error" : error.failure;
       if (failure === "github_error") console.error(`[recado] GitHub search failed: ${error.message}`);
-      return { ok: false, failure };
+      return { ok: false as const, failure };
     }
     throw error;
   }
-  return { ok: true, issues, total, capped: total > SEARCH_CAP };
+  return { ok: true as const, issues, total, capped: total > SEARCH_CAP };
 }
 
-async function searchPage(exec: Exec, after: string | null, timeoutMs: number) {
+async function searchPage(exec: Exec, q: string, after: string | null, timeoutMs: number) {
   // -f passes raw strings; -F would read a value starting with "@" as a file name.
-  const args = ["-f", `query=${SEARCH_QUERY}`, "-f", `q=${ASSIGNED_QUERY}`];
+  const args = ["-f", `query=${SEARCH_QUERY}`, "-f", `q=${q}`];
   if (after !== null) args.push("-f", `after=${after}`);
   return readPage(await runGraphql(exec, args, timeoutMs));
 }
@@ -138,6 +184,8 @@ type RawNode = {
   title: string;
   url: string;
   createdAt: string;
+  closedAt: string | null;
+  stateReason: string | null;
   repository: { nameWithOwner: string };
   status: { name: string } | null;
   labels: { nodes: ({ name: string; color: string } | null)[] } | null;
@@ -153,13 +201,13 @@ function toRef(node: RawRef): IssueRef {
   return { repo: node.repository.nameWithOwner, number: node.number, title: node.title };
 }
 
-function readPage(body: unknown): { issues: Issue[]; total: number; next: string | null } {
+function readPage(body: unknown): { issues: Found[]; total: number; next: string | null } {
   try {
     const search = (body as { data: { search: { issueCount: number; pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: (RawNode | null)[] } } }).data.search;
     if (typeof search.issueCount !== "number" || !Array.isArray(search.nodes)) throw new TypeError("shape");
     const issues = search.nodes
       .filter((n): n is RawNode => n !== null && typeof n === "object" && n.__typename === "Issue")
-      .map(toIssue);
+      .map((n) => ({ issue: toIssue(n), stateReason: n.stateReason ?? null }));
     if (search.pageInfo.hasNextPage && !search.pageInfo.endCursor) throw new TypeError("next page without cursor");
     const next = search.pageInfo.hasNextPage ? search.pageInfo.endCursor : null;
     return { issues, total: search.issueCount, next };
@@ -178,6 +226,7 @@ function toIssue(node: RawNode): Issue {
     title: node.title,
     url: node.url,
     createdAt: node.createdAt,
+    closedAt: node.closedAt ?? null,
     status: node.status?.name ?? null,
     labels: labels.filter((l) => l !== null).map((l) => ({ name: l.name, color: l.color })),
     blocked: openBlockers > 0,

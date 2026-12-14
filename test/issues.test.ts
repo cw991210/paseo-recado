@@ -48,10 +48,10 @@ describe("groupByStatus", () => {
     expect(keys([issue({ number: 1, status: "Todo" })])).toEqual(["todo", "in progress", "in review"]);
   });
 
-  test("status Done is dropped", () => {
+  test("open issues with status Done go to the Done group, last (#74)", () => {
     const groups = groupByStatus([issue({ number: 1, status: "Done" }), issue({ number: 2, status: "done" })]);
-    expect(groups.flatMap((g) => g.issues)).toEqual([]);
-    expect(groups.map((g) => g.key)).not.toContain("done");
+    expect(groups.map((g) => g.key)).toEqual(["todo", "in progress", "in review", "done"]);
+    expect(groups.at(-1)!.issues.map((i) => i.number)).toEqual([1, 2]);
   });
 
   test("null status goes to No status", () => {

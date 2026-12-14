@@ -4,6 +4,7 @@ import { BoardSchema } from "../shared/board";
 import { issue } from "./helpers";
 
 const NOW = new Date("2026-02-03T04:05:06Z");
+const noneClosed = async () => ({ ok: true as const, issues: [], hidden: [], total: 0, capped: false });
 
 describe("readBoard", () => {
   test("combines groups, agent counts and totals", async () => {
@@ -17,6 +18,7 @@ describe("readBoard", () => {
       listAgents: async () => [
         { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, pending: [] },
       ],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -30,7 +32,8 @@ describe("readBoard", () => {
       agents: { "https://github.com/octo-org/widgets/issues/1": [{ id: "a", title: null, status: "idle", updatedAt: null }] },
     });
     if (!board.ok) throw new Error("expected ok");
-    expect(board.groups.map((g) => g.key)).toEqual(["todo", "in progress", "in review"]);
+    // The open issue with status Done is listed in Done (#74), not counted as shown.
+    expect(board.groups.map((g) => g.key)).toEqual(["todo", "in progress", "in review", "done"]);
   });
 
   test("a Paseo failure keeps the issues, without agent counts", async () => {
@@ -40,6 +43,7 @@ describe("readBoard", () => {
       listAgents: async () => {
         throw new Error("daemon busy SECRET-DETAIL");
       },
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -57,6 +61,7 @@ describe("readBoard", () => {
         { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", pending: [] },
         { id: "b", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [] },
       ],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -75,6 +80,7 @@ describe("readBoard", () => {
         { id: "asking", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", pending: [ask] },
         { id: "done", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T03:00:00Z", pending: [] },
       ],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -91,6 +97,7 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" })], total: 1, capped: false }),
       listAgents: async () => agents,
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -107,6 +114,7 @@ describe("readBoard", () => {
       listAgents: async () => {
         throw new Error("down");
       },
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -119,6 +127,7 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: false, failure: "gh_signed_out" }),
       listAgents: async () => [],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -135,6 +144,7 @@ describe("readBoard", () => {
         capped: false,
       }),
       listAgents: async () => [],
+      searchClosed: noneClosed,
       listProjects: async () => ({
         byRepo: new Map([
           ["octo-org/widgets", [{ id: "p1", name: "widgets", dir: "/work/widgets" }, { id: "p2", name: "app", dir: "/work/app" }]],
@@ -162,6 +172,7 @@ describe("readBoard", () => {
         capped: false,
       }),
       listAgents: async () => [],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map([["octo-org/widgets", [{ id: "p1", name: "widgets", dir: "/w" }]]]), incomplete: true }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -175,6 +186,7 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" })], total: 1, capped: false }),
       listAgents: async () => [],
+      searchClosed: noneClosed,
       listProjects: async () => {
         throw new Error("daemon busy /Users/SECRET-PATH");
       },
@@ -197,6 +209,7 @@ describe("readBoard", () => {
       listAgents: async () => [
         { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [{ id: "r", name: "Bash", kind: "tool", title: null, question: null }] },
       ],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "needs me",
       now: () => NOW,
@@ -214,6 +227,7 @@ describe("readBoard", () => {
       listAgents: async () => [
         { id: "a", title: "widgets #1 Export", archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [{ id: "r", name: "AskUserQuestion", kind: "question", title: null, question: "Keep it?" }] },
       ],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
@@ -226,6 +240,7 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo", labels: [{ name: "waiting-on-user", color: "ededed" }] })], total: 1, capped: false }),
       listAgents: async () => [],
+      searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
       waitingLabel: async () => {
         throw new Error("settings broken");

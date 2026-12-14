@@ -30,9 +30,9 @@ export const BoardSchema = z.discriminatedUnion("ok", [
     // list means no project, a missing key means unknown. null when Paseo's projects could not
     // be read.
     projects: z.record(z.string(), z.array(ProjectRowSchema)).nullable(),
-    // Issues on screen (status Done left out).
+    // Open issues on screen (Done left out).
     shown: z.number().int(),
-    // Issues GitHub matched; search returns at most 1,000 of them.
+    // Open issues GitHub matched; search returns at most 1,000 of them.
     total: z.number().int(),
     capped: z.boolean(),
     fetchedAt: z.string(),

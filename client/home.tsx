@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { type AgentRow, type Board, type BoardFailure, boardRpc, type ProjectRow } from "../shared/board";
-import type { Issue } from "../shared/issues";
+import { DONE_KEY, type Issue } from "../shared/issues";
 import { clampListWidth, DEFAULT_LIST_WIDTH } from "../shared/layout";
 import { listWidthSettings } from "../shared/settings";
 import { filterGroups, filterResults, labelOptions, repoOptions, toggled, toggledRepo } from "../shared/filters";
@@ -252,9 +252,8 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
   ) : null;
   // Agent results follow the filters, as in the web app.
   const results = board.agentResults === null ? null : filterResults(board.agentResults, filters.repos, filters.labels);
-  if (board.shown === 0) {
-    // Open issues with status Done are left out, so "none shown" is not always "none assigned".
-    const allDone = board.total > 0;
+  // Done issues alone still make a list, as in the web app: their sections show 0 open.
+  if (board.groups.every((g) => g.issues.length === 0)) {
     return (
       <View style={{ flex: 1 }}>
         {staleNote}
@@ -265,12 +264,7 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
             <AgentResults results={results} now={new Date(board.fetchedAt)} p={p} openAgent={openAgent} />
           </View>
         ) : null}
-        <Notice
-          p={p}
-          icon="Inbox"
-          title={allDone ? "Nothing to show" : "No open issues assigned to you"}
-          body={allDone ? "Your open assigned issues all have status Done, which Recado leaves out." : "Issues assigned to you on GitHub show up here, grouped by repository."}
-        />
+        <Notice p={p} icon="Inbox" title="No open issues assigned to you" body="Issues assigned to you on GitHub show up here, grouped by repository." />
         {cappedNote ? <View style={{ paddingHorizontal: 16, alignItems: "center" }}>{cappedNote}</View> : null}
       </View>
     );
@@ -278,7 +272,9 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
   // The filters narrow the list before it is laid out, so the tree, +N, unblock counts and the
   // start mark follow them. The chips count the whole list; the banner ignores the filters.
   const groups = filterGroups(board.groups, filters.repos, filters.labels);
-  const listed = groups.reduce((n, g) => n + g.issues.length, 0);
+  // "Open" counts leave Done out; the list shows whenever any issue, Done included, is left.
+  const listed = groups.filter((g) => g.key !== DONE_KEY).reduce((n, g) => n + g.issues.length, 0);
+  const anyLeft = groups.some((g) => g.issues.length > 0);
   const filtering = filters.repos.length > 0 || filters.labels.length > 0;
   return (
     <View style={{ gap: 16 }}>
@@ -301,7 +297,7 @@ function BoardView({ board, filters, setFilters, stale, banner, p, wide, selecte
         />
         {openAgent ? <AgentResults results={results} now={new Date(board.fetchedAt)} p={p} openAgent={openAgent} /> : null}
       </View>
-      {listed === 0 ? (
+      {!anyLeft ? (
         <Text style={{ color: p.muted, fontSize: p.fontSize.base, paddingHorizontal: 16 }}>No issues</Text>
       ) : (
         <IssueList groups={groups} agents={board.agents} p={p} wide={wide} selected={selected} onOpen={onOpen} />

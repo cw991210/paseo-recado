@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import type { AgentRow, ProjectRow } from "../shared/board";
 import { type IssueText, type IssueTextFailure, issueTextRpc } from "../shared/issue-text";
-import { type Issue, NO_STATUS_KEY } from "../shared/issues";
+import { DONE_KEY, type Issue, NO_STATUS_KEY, isDone } from "../shared/issues";
 import { refNumber, subIssueText } from "../shared/layout";
 import { LabelDot, StatusGlyph } from "./glyphs";
 import type { Palette } from "./palette";
@@ -63,7 +63,7 @@ export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAge
         {dropped ? (
           <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 8, alignItems: "center", padding: 12, borderRadius: 10, borderWidth: 1, borderColor: p.warning }}>
             <Icon name="CircleAlert" size={16} color={p.warning} />
-            <Text style={{ color: p.fg, fontSize: p.fontSize.sm, flex: 1 }}>This issue is no longer in your open list.</Text>
+            <Text style={{ color: p.fg, fontSize: p.fontSize.sm, flex: 1 }}>{isDone(issue) ? "This issue is no longer on your list." : "This issue is no longer in your open list."}</Text>
           </View>
         ) : null}
         <Header issue={issue} projects={projects} p={p} />
@@ -79,13 +79,13 @@ export function IssuePage({ issue, agents, projects, dropped, p, onBack, openAge
 
 function Header({ issue, projects, p }: { issue: Issue; projects: ProjectRow[] | null; p: Palette }) {
   const repoName = issue.repo.split("/")[1] ?? issue.repo;
-  const statusKey = issue.status === null ? NO_STATUS_KEY : issue.status.toLowerCase();
+  const statusKey = issue.closedAt !== null ? DONE_KEY : issue.status === null ? NO_STATUS_KEY : issue.status.toLowerCase();
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <StatusGlyph statusKey={statusKey} p={p} size={14} />
         <Text style={{ color: p.muted, fontSize: p.fontSize.sm }}>
-          {issue.status ?? "No status"} · {repoName} #{issue.number}
+          {issue.closedAt !== null ? "Closed" : (issue.status ?? "No status")} · {repoName} #{issue.number}
         </Text>
       </View>
       <Text accessibilityRole="header" selectable style={{ color: p.fg, fontSize: 20, fontWeight: "600", lineHeight: 26 }}>
@@ -318,8 +318,9 @@ function Conversation({ state, p, onRetry }: { state: TextState; p: Palette; onR
 }
 
 function StartBar({ issue, agents, projects, dropped, p, onStart, onAdd }: { issue: Issue; agents: number; projects: ProjectRow[] | null; dropped: boolean; p: Palette; onStart(): void; onAdd(): void }) {
-  // Not a Paseo project yet: offer to add it instead of a start button that cannot work.
-  if (!dropped && projects !== null && projects.length === 0) {
+  // Not a Paseo project yet: offer to add it instead of a start button that cannot work. Not for
+  // Done work, which offers no start at all.
+  if (!dropped && !isDone(issue) && projects !== null && projects.length === 0) {
     const name = issue.repo.split("/")[1] ?? issue.repo;
     return (
       <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 8, backgroundColor: p.bg, borderTopWidth: 1, borderTopColor: p.border }}>
@@ -336,10 +337,14 @@ function StartBar({ issue, agents, projects, dropped, p, onStart, onAdd }: { iss
       </View>
     );
   }
+  // As in the web list, which offers no start on Done rows: an agent never starts on finished work.
+  const doneNote = isDone(issue) ? (issue.closedAt !== null ? "This issue is closed." : "This issue's status is Done.") : null;
   // As in the web app (#41): an agent never starts on an issue that has to wait.
   const first = issue.blockedBy[0];
   const blockedNote = `Blocked by ${first ? `#${first.number}` : "an open issue"}${issue.blockedByCount > 1 ? ` and ${issue.blockedByCount - 1} more` : ""}. Finish ${issue.blockedByCount > 1 ? "them" : "it"} first.`;
-  const note = dropped
+  const note = doneNote
+    ? doneNote
+    : dropped
     ? "This issue is no longer in your open list."
     : issue.blocked
       ? blockedNote

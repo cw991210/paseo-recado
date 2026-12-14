@@ -1,6 +1,6 @@
 // The list's layout, ported from the issue-board web app (dependency-layout.ts, list-view.ts,
 // card-order.ts) so the same issues land in the same order and tree as in its list view.
-import type { Issue, IssueRef, StatusGroup } from "./issues";
+import { DONE_KEY, type Issue, type IssueRef, type StatusGroup } from "./issues";
 
 /** How far a row can be indented under its blockers. */
 export const MAX_DEPTH = 6;
@@ -221,7 +221,9 @@ export type RepoSection = {
   /** Every row of `groups`, in the order shown. */
   rows: ListRow[];
   open: number;
-  /** Issues per status, in the groups' order; statuses without issues are left out. */
+  /** Done issues, newest closed first, flat and apart from the tree: behind one folded line. */
+  done: Issue[];
+  /** Issues per status, in the groups' order, Done last; statuses without issues are left out. */
   mix: StatusCount[];
 };
 
@@ -229,12 +231,17 @@ const shortName = (repo: string) => repo.slice(repo.indexOf("/") + 1);
 const owner = (repo: string) => repo.slice(0, repo.indexOf("/"));
 
 /**
- * The issues as one section per repository, by name. A section's rows, whatever their status, are
- * grouped by parent issue, and each group forms one dependency tree. A blocker in another group,
- * another repository or off the list leaves the row in its place, counted by the lock. Unblock
- * counts and the start mark cover every issue given.
+ * The issues as one section per repository, by name. A section's open rows, whatever their status,
+ * are grouped by parent issue, and each group forms one dependency tree. A blocker in another
+ * group, another repository, in Done or off the list leaves the row in its place, counted by the
+ * lock. Unblock counts and the start mark cover every open issue given. Done issues keep their
+ * order (newest closed first) apart from the tree; a repository with only Done issues still has a
+ * section, as in the web list.
  */
-export function repoSections(groups: StatusGroup[]): RepoSection[] {
+export function repoSections(allGroups: StatusGroup[]): RepoSection[] {
+  const groups = allGroups.filter((g) => g.key !== DONE_KEY);
+  const doneGroup = allGroups.find((g) => g.key === DONE_KEY);
+  const done = doneGroup?.issues ?? [];
   const status = new Map<Issue, StatusGroup>();
   for (const group of groups) for (const issue of group.issues) status.set(issue, group);
   const all = groups.flatMap((g) => g.issues);
@@ -252,22 +259,26 @@ export function repoSections(groups: StatusGroup[]): RepoSection[] {
   // the input order decides, and it must not be the status groups' order.
   const byRepo = new Map<string, Issue[]>();
   for (const issue of [...all].sort(newestFirst)) byRepo.set(issue.repo, [...(byRepo.get(issue.repo) ?? []), issue]);
+  for (const issue of done) if (!byRepo.has(issue.repo)) byRepo.set(issue.repo, []);
   const names = new Map<string, number>();
   for (const repo of byRepo.keys()) names.set(shortName(repo), (names.get(shortName(repo)) ?? 0) + 1);
 
   return [...byRepo]
     .sort(([a], [b]) => shortName(a).localeCompare(shortName(b)) || a.localeCompare(b))
     .map(([repo, issues]) => {
-      const parents = parentGroups(issues, toRows);
+      const parents = issues.length ? parentGroups(issues, toRows) : [];
+      const doneHere = done.filter((i) => i.repo === repo);
       return {
         repo,
         name: names.get(shortName(repo))! > 1 ? repo : shortName(repo),
         groups: parents,
         rows: parents.flatMap((g) => g.rows),
         open: issues.length,
-        mix: groups
-          .map((g) => ({ key: g.key, name: g.name, count: issues.filter((i) => status.get(i) === g).length }))
-          .filter((s) => s.count > 0),
+        done: doneHere,
+        mix: [
+          ...groups.map((g) => ({ key: g.key, name: g.name, count: issues.filter((i) => status.get(i) === g).length })),
+          { key: DONE_KEY, name: doneGroup?.name ?? "Done", count: doneHere.length },
+        ].filter((s) => s.count > 0),
       };
     });
 }
