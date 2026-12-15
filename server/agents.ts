@@ -7,6 +7,8 @@ export type AgentInfo = {
   labels: Record<string, string>;
   status: string;
   updatedAt: string | null;
+  // Paseo's provider id ("claude", "codex", ...); null when the daemon gave none.
+  provider: string | null;
   // Pending permissions and questions, in Paseo's order.
   pending: PendingRequest[];
 };
@@ -67,6 +69,7 @@ type AgentPage = {
       labels?: Record<string, string>;
       status?: string;
       updatedAt?: string | null;
+      provider?: string;
       pendingPermissions?: RawRequest[];
     };
   }[];
@@ -99,6 +102,7 @@ export async function readAgents(listPage: (cursor: string | undefined) => Promi
         labels: agent.labels ?? {},
         status: agent.status ?? "unknown",
         updatedAt: agent.updatedAt ?? null,
+        provider: agent.provider ?? null,
         pending: (agent.pendingPermissions ?? []).map(toPending),
       });
     }

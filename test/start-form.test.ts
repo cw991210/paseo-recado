@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Catalog } from "../shared/catalog";
-import { addSkill, canOpen, firstChoice, openOn, pickModel } from "../shared/start-form";
+import { addSkill, canOpen, firstChoice, isKnown, openOn, pickModel, removeSkill, suggestSkills } from "../shared/start-form";
 
 const CATALOG: Catalog = {
   ready: true,
@@ -112,5 +112,59 @@ describe("canOpen", () => {
   });
   test("a half-read list with nothing in it keeps waiting", () => {
     expect(canOpen({ ready: false, providers: [] }, null, [], true)).toBe(false);
+  });
+});
+
+const KNOWN = [
+  { name: "superpowers:brainstorming", description: "Use before any creative work" },
+  { name: "rigor-dev", description: "Dev router" },
+  { name: "product-management:brainstorm", description: "Brainstorm a product idea" },
+];
+
+describe("suggestSkills", () => {
+  test("no list or an empty query suggests nothing", () => {
+    expect(suggestSkills(null, "brain", [])).toEqual([]);
+    expect(suggestSkills(KNOWN, "", [])).toEqual([]);
+    expect(suggestSkills(KNOWN, " / ", [])).toEqual([]);
+  });
+  test("the query is trimmed, loses a leading slash, and ignores case", () => {
+    expect(suggestSkills(KNOWN, " /Brainstorming ", []).map((s) => s.name)).toEqual(["superpowers:brainstorming"]);
+  });
+  test("a namespaced skill is found by its short name", () => {
+    expect(suggestSkills(KNOWN, "brainstorm", []).map((s) => s.name)).toEqual(["superpowers:brainstorming", "product-management:brainstorm"]);
+  });
+  test("saved names are left out", () => {
+    expect(suggestSkills(KNOWN, "brain", ["superpowers:brainstorming"]).map((s) => s.name)).toEqual(["product-management:brainstorm"]);
+  });
+  test("name matches come before description matches", () => {
+    expect(suggestSkills(KNOWN, "creative", []).map((s) => s.name)).toEqual(["superpowers:brainstorming"]);
+    const list = [
+      { name: "aaa", description: "mentions dev" },
+      { name: "dev-tool", description: "" },
+    ];
+    expect(suggestSkills(list, "dev", []).map((s) => s.name)).toEqual(["dev-tool", "aaa"]);
+  });
+  test("at most 8", () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({ name: `s${i}`, description: "s" }));
+    expect(suggestSkills(many, "s", [])).toHaveLength(8);
+  });
+});
+
+describe("isKnown", () => {
+  test("null without a list; otherwise an exact name, ignoring case", () => {
+    expect(isKnown(null, "anything")).toBeNull();
+    expect(isKnown(KNOWN, "Rigor-Dev")).toBe(true);
+    expect(isKnown(KNOWN, "brainstorming")).toBe(false);
+    expect(isKnown([], "rigor")).toBe(false);
+  });
+});
+
+describe("removeSkill", () => {
+  const c = { skills: ["a", "b"], model: "claude/opus", effort: "high", mode: "default" };
+  test("drops the name from the saved list and from the choice, keeping the order", () => {
+    expect(removeSkill(c, ["a", "b", "c"], "a")).toEqual({ choice: { ...c, skills: ["b"] }, saved: ["b", "c"] });
+  });
+  test("a name chosen but not saved (remembered from last time) leaves the saved list as it is", () => {
+    expect(removeSkill(c, ["c"], "b")).toEqual({ choice: { ...c, skills: ["a"] }, saved: ["c"] });
   });
 });

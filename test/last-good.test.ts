@@ -14,8 +14,8 @@ function deps(over: Partial<BoardDeps> & { asking?: boolean } = {}): BoardDeps {
     search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo", labels: [{ name: "bug", color: "d73a4a" }] }), issue({ number: 2, status: "Todo" })], total: 2, capped: false }),
     searchClosed: async () => ({ ok: true, issues: [], hidden: [], total: 0, capped: false }),
     listAgents: async () => [
-      { id: "done", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T03:00:00Z", pending: [] },
-      ...(over.asking ? [{ id: "asking", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, pending: [ask] }] : []),
+      { id: "done", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T03:00:00Z", provider: null, pending: [] },
+      ...(over.asking ? [{ id: "asking", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, provider: null, pending: [ask] }] : []),
     ],
     listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
     waitingLabel: async () => "waiting-on-user",

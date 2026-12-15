@@ -49,7 +49,7 @@ function input(over: Partial<StartInput> = {}): StartInput {
 }
 
 function agent(over: Partial<AgentInfo> = {}): AgentInfo {
-  return { id: "a1", title: null, archivedAt: null, labels: { issue: URL }, status: "idle", updatedAt: null, pending: [], ...over };
+  return { id: "a1", title: null, archivedAt: null, labels: { issue: URL }, status: "idle", updatedAt: null, provider: null, pending: [], ...over };
 }
 
 let create: ReturnType<typeof vi.fn>;

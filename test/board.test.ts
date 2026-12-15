@@ -16,7 +16,7 @@ describe("readBoard", () => {
         capped: false,
       }),
       listAgents: async () => [
-        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, pending: [] },
+        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, provider: null, pending: [] },
       ],
       searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
@@ -58,8 +58,8 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" }), issue({ number: 2, status: "Done" })], total: 2, capped: false }),
       listAgents: async () => [
-        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", pending: [] },
-        { id: "b", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [] },
+        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", provider: null, pending: [] },
+        { id: "b", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, provider: null, pending: [] },
       ],
       searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
@@ -77,8 +77,8 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: true, issues: [issue({ number: 1, status: "Todo" }), issue({ number: 2, status: "Todo" })], total: 2, capped: false }),
       listAgents: async () => [
-        { id: "asking", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", pending: [ask] },
-        { id: "done", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T03:00:00Z", pending: [] },
+        { id: "asking", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: "2026-02-03T04:00:00Z", provider: null, pending: [ask] },
+        { id: "done", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/2" }, status: "idle", updatedAt: "2026-02-03T03:00:00Z", provider: null, pending: [] },
       ],
       searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
@@ -91,7 +91,7 @@ describe("readBoard", () => {
   });
 
   test.each([
-    ["a result without a finish time", [{ id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, pending: [] }], 1],
+    ["a result without a finish time", [{ id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "idle", updatedAt: null, provider: null, pending: [] }], 1],
     ["no results", [], 0],
   ])("the board RPC schema accepts %s", async (_name, agents, count) => {
     const board = await readBoard({
@@ -207,7 +207,7 @@ describe("readBoard", () => {
         capped: false,
       }),
       listAgents: async () => [
-        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [{ id: "r", name: "Bash", kind: "tool", title: null, question: null }] },
+        { id: "a", title: null, archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, provider: null, pending: [{ id: "r", name: "Bash", kind: "tool", title: null, question: null }] },
       ],
       searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
@@ -225,7 +225,7 @@ describe("readBoard", () => {
     const board = await readBoard({
       search: async () => ({ ok: false, failure: "rate_limited" }),
       listAgents: async () => [
-        { id: "a", title: "widgets #1 Export", archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, pending: [{ id: "r", name: "AskUserQuestion", kind: "question", title: null, question: "Keep it?" }] },
+        { id: "a", title: "widgets #1 Export", archivedAt: null, labels: { issue: "https://github.com/octo-org/widgets/issues/1" }, status: "running", updatedAt: null, provider: null, pending: [{ id: "r", name: "AskUserQuestion", kind: "question", title: null, question: "Keep it?" }] },
       ],
       searchClosed: noneClosed,
       listProjects: async () => ({ byRepo: new Map(), incomplete: false }),
