@@ -188,7 +188,7 @@ describe("readBoard", () => {
       listAgents: async () => [],
       searchClosed: noneClosed,
       listProjects: async () => {
-        throw new Error("daemon busy /Users/SECRET-PATH");
+        throw new Error("daemon busy /work/SECRET-PATH");
       },
       waitingLabel: async () => "waiting-on-user",
       now: () => NOW,
