@@ -55,3 +55,9 @@ Which live agent to ask and when to refresh the cache; breakpoints; keyboard han
 ## Verification
 
 Before/after renders at 1540, 1000 and 390 px in Paseo (see the dev loop in the Recado memory notes); tests for the suggestion filter, the warning rule and persistence.
+
+## Changed while building #81 (owner, 2026-12-15)
+
+- The skill list comes from every provider, not Claude only: the newest unarchived agent of each provider is asked, and the answers are joined into one list, whatever model the form has picked (picking a model must not change which chips show ⚠, since skills sit above the model list). A provider that does not answer keeps its last list. Warning copy: "Not in the skills your agents reported."
+- A skill added with "+ Add skill" is also chosen for this start.
+- Plugin servers cannot write settings, so the server RPC returns only the fresh answers and the start screen saves the cache. The cache keeps names per provider and one description per name, cut to 120 characters (about 100 KB instead of 450 KB for three providers).

@@ -198,7 +198,7 @@ describe("readBoard with Done", () => {
   });
 
   test("agent results skip an issue closed between the two searches", async () => {
-    const agent = (n: number) => ({ id: `a${n}`, title: null, archivedAt: null, labels: { issue: `https://github.com/octo-org/widgets/issues/${n}` }, status: "idle", updatedAt: null, pending: [] });
+    const agent = (n: number) => ({ id: `a${n}`, title: null, archivedAt: null, labels: { issue: `https://github.com/octo-org/widgets/issues/${n}` }, status: "idle", updatedAt: null, provider: null, pending: [] });
     const board = await readBoard({
       ...base,
       listAgents: async () => [agent(1), agent(2)],

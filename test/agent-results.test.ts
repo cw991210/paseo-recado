@@ -11,7 +11,7 @@ const URL42 = "https://github.com/octo-org/widgets/issues/42";
 const FINISHED = "2026-12-11T12:40:05.000Z";
 
 function finished(over: Partial<AgentInfo> & { id?: string } = {}): AgentInfo {
-  return { id: "a41", title: "agent title", archivedAt: null, labels: { issue: URL41 }, status: "idle", updatedAt: FINISHED, pending: [], ...over };
+  return { id: "a41", title: "agent title", archivedAt: null, labels: { issue: URL41 }, status: "idle", updatedAt: FINISHED, provider: null, pending: [], ...over };
 }
 
 const ISSUES = [issue({ number: 41, title: "Start an agent from a card", labels: [{ name: "ui", color: "0e8a16" }] }), issue({ number: 42, title: "Waiting on me strip" })];

@@ -6,7 +6,7 @@ import { issue } from "./helpers";
 const URL1 = "https://github.com/octo-org/widgets/issues/1";
 
 function agent(over: Partial<AgentInfo> & { id: string }): AgentInfo {
-  return { title: null, archivedAt: null, labels: {}, status: "running", updatedAt: null, pending: [], ...over };
+  return { title: null, archivedAt: null, labels: {}, status: "running", updatedAt: null, provider: null, pending: [], ...over };
 }
 
 const ask = { id: "r-ask", name: "AskUserQuestion", kind: "question", title: null, question: "Keep the old export?" };

@@ -8,6 +8,7 @@ import { readCatalog, type Snapshot } from "./server/catalog";
 import { realExec } from "./server/exec";
 import { searchAssignedIssues, searchClosedIssues } from "./server/github";
 import { readIssueText } from "./server/issue-text";
+import { readSkillAnswers } from "./server/known-skills";
 import { projectRepos } from "./server/repos";
 import { createStarter, type StartDeps } from "./server/start";
 import { readStartIssue } from "./server/start-issue";
@@ -15,6 +16,7 @@ import { addOptionsRpc, addRpc, finderRpc, foldersRpc } from "./shared/add";
 import { boardRpc } from "./shared/board";
 import { catalogRpc } from "./shared/catalog";
 import { issueTextRpc } from "./shared/issue-text";
+import { knownSkillsRpc, knownSkillsSettings } from "./shared/known-skills";
 import { addFolderSettings, filterSettings, lastStartSettings, recadoSettings } from "./shared/settings";
 import { startRpc } from "./shared/start";
 import { DEFAULT_WAITING_LABEL } from "./shared/waiting";
@@ -37,6 +39,8 @@ export default function contribute(server: PluginServerContext) {
   server.registerSettings(lastStartSettings);
   server.registerSettings(filterSettings);
   const addFolder = server.registerSettings(addFolderSettings);
+  // Written by the start screen; registered so Paseo serves it.
+  server.registerSettings(knownSkillsSettings);
   // One starter for the plugin's life, so it remembers request IDs across calls.
   const start = createStarter();
   const startDeps = (paseo: PaseoApi): StartDeps => ({
@@ -86,6 +90,15 @@ export default function contribute(server: PluginServerContext) {
     }
   });
   server.handle(startRpc, async (input, { paseo }) => start(input, startDeps(paseo)));
+
+  server.handle(knownSkillsRpc, async (_input, { paseo }) => ({
+    providers: await readSkillAnswers({
+      agents: () => readAgents((cursor) => paseo.agents.list(agentListOptions(cursor))),
+      commands: (id) => paseo.agents.ref(id).commands(),
+      // Within Paseo's 60 s RPC limit, leaving room for the agent list.
+      timeoutMs: 20_000,
+    }),
+  }));
 
   // One adder and one Finder for the plugin's life, so a repeated request ID follows the same work.
   const add = createAdder();

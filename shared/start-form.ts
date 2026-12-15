@@ -1,4 +1,5 @@
 import { type Catalog, findChoice, providerOf } from "./catalog";
+import type { SkillEntry } from "./known-skills";
 import { SKILL_NAME } from "./start";
 
 /** What the start form sends, apart from the extra text and the project. */
@@ -55,10 +56,48 @@ export function canOpen(catalog: Catalog, last: Choice | null, skills: string[],
   return waited || openOn(catalog, last, skills)?.summary === true;
 }
 
+/** A typed or reported name as stored: trimmed, without a leading slash. */
+export function skillName(raw: string): string {
+  return raw.trim().replace(/^\//, "");
+}
+
 /** Adds a skill to the settings list: trimmed, without a leading slash, once. */
 export function addSkill(skills: string[], raw: string): { ok: true; skills: string[] } | { ok: false; reason: "invalid" | "duplicate" } {
-  const name = raw.trim().replace(/^\//, "");
+  const name = skillName(raw);
   if (!SKILL_NAME.test(name)) return { ok: false, reason: "invalid" };
   if (skills.includes(name)) return { ok: false, reason: "duplicate" };
   return { ok: true, skills: [...skills, name] };
+}
+
+// Suggestions shown under the add field at most.
+const MAX_SUGGESTIONS = 8;
+
+/**
+ * Skills to suggest for what is typed: names containing it first, then descriptions containing it,
+ * ignoring case; saved names left out. Nothing without a list or a query.
+ */
+export function suggestSkills(known: SkillEntry[] | null, query: string, saved: string[]): SkillEntry[] {
+  const q = skillName(query).toLowerCase();
+  if (known === null || q === "") return [];
+  const open = known.filter((s) => !saved.includes(s.name));
+  const byName = open.filter((s) => s.name.toLowerCase().includes(q));
+  const byDescription = open.filter((s) => !s.name.toLowerCase().includes(q) && s.description.toLowerCase().includes(q));
+  return [...byName, ...byDescription].slice(0, MAX_SUGGESTIONS);
+}
+
+/** The reported entry with this name, ignoring case and a leading slash; null when none. */
+export function findKnown(known: SkillEntry[] | null, raw: string): SkillEntry | null {
+  const name = skillName(raw).toLowerCase();
+  return known?.find((s) => s.name.toLowerCase() === name) ?? null;
+}
+
+/** Whether an agent reported this name; null when no list was read yet (nothing to check against). */
+export function isKnown(known: SkillEntry[] | null, raw: string): boolean | null {
+  if (known === null) return null;
+  return findKnown(known, raw) !== null;
+}
+
+/** Removes a skill from the saved list and from the current choice. */
+export function removeSkill(choice: Choice, saved: string[], name: string): { choice: Choice; saved: string[] } {
+  return { choice: { ...choice, skills: choice.skills.filter((s) => s !== name) }, saved: saved.filter((s) => s !== name) };
 }

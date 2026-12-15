@@ -6,10 +6,12 @@ import { Pressable, Text, View } from "react-native";
 import type { ProjectRow } from "../shared/board";
 import { type Catalog, catalogRpc, findChoice, providerOf } from "../shared/catalog";
 import { type Issue, isDone } from "../shared/issues";
+import { applyAnswers, knownSkillsRpc, knownSkillsSettings, mergeKnown, type SkillEntry } from "../shared/known-skills";
 import { modelColumns } from "../shared/model-grid";
 import { lastStartSettings, recadoSettings } from "../shared/settings";
-import { type Choice, canOpen, openOn, pickModel } from "../shared/start-form";
+import { type Choice, canOpen, isKnown, openOn, pickModel, removeSkill } from "../shared/start-form";
 import { buildPrompt, MAX_EXTRA, MAX_SKILLS, type StartError, type StartInput, startRpc } from "../shared/start";
+import { AddSkill, UNKNOWN_SKILL } from "./add-skill";
 import type { Palette } from "./palette";
 import { newRequestId } from "./request-id";
 
@@ -27,7 +29,7 @@ const ERRORS: Record<StartError, string> = {
   github_error: "Could not check the issue on GitHub. Try again.",
   not_registered: "This repository is not a project in Paseo, or the chosen project no longer matches it.",
   choose_project: "Choose the Paseo project to start in.",
-  skills_invalid: "A chosen skill is no longer in your Recado settings. Check the skills and try again.",
+  skills_invalid: "A chosen skill is no longer in your skill list. Check the skills and try again.",
   extra_invalid: `Extra instructions must be at most ${MAX_EXTRA.toLocaleString("en-US")} characters.`,
   option_invalid: "Paseo no longer offers this model, effort or mode. Pick again.",
   agent_exists: "This issue already has an agent. Start another?",
@@ -62,6 +64,7 @@ export function StartScreen({ issue, projects, agents, p, onBack, onStarted }: S
   if (catalogQuery.data?.ok) good.current = catalogQuery.data.catalog;
   const catalog = good.current;
   const skillList = settings.status === "ready" ? settings.values.skills : null;
+  const known = useKnownSkills();
   const remembered = last.status === "ready" ? last.values.last : last.status === "loading" ? undefined : null;
 
   // The form opens once, as soon as it can (see canOpen). A later, complete list never swaps the
@@ -127,6 +130,9 @@ export function StartScreen({ issue, projects, agents, p, onBack, onStarted }: S
       p={p}
       catalog={catalog}
       skillList={skillList}
+      known={known}
+      saveSkills={(next) => (settings.status === "ready" ? settings.save({ ...settings.values, skills: next }, settings.revision) : Promise.resolve(false))}
+      savingSkills={settings.status === "ready" && settings.saving}
       initial={form}
       saveLast={(choice) => (last.status === "ready" ? last.save({ last: choice }, last.revision) : Promise.resolve(false))}
       onStarted={onStarted}
@@ -142,12 +148,15 @@ type FormProps = {
   p: Palette;
   catalog: Catalog;
   skillList: string[];
+  known: SkillEntry[] | null;
+  saveSkills(next: string[]): Promise<boolean>;
+  savingSkills: boolean;
   initial: { summary: boolean; choice: Choice };
   saveLast(choice: Choice): Promise<boolean>;
   onStarted(): void;
 };
 
-function StartForm({ header, issue, projects, agents, p, catalog, skillList, initial, saveLast, onStarted }: FormProps) {
+function StartForm({ header, issue, projects, agents, p, catalog, skillList, known, saveSkills, savingSkills, initial, saveLast, onStarted }: FormProps) {
   const start = useRpc(startRpc);
   const toast = useToast();
   const [choice, setChoice] = useState(initial.choice);
@@ -176,6 +185,9 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const [error, setError] = useState<string | null>(null);
   // Set before any await, so a second tap in the same frame never sends a second start.
   const busy = useRef(false);
+  // Set before a skill add or remove awaits its save, so Start and the skill controls refuse in the
+  // same frame, before `savingSkills` re-renders.
+  const skillsBusy = useRef(false);
   // The last attempt whose outcome is unknown (no answer, or Paseo failed mid-create): a retry of
   // the same request reuses its ID, so Paseo starts at most one agent for it.
   // Keyed by the request (without the confirmation), so trying something else in between does not
@@ -196,14 +208,16 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const modeLabel = found?.provider.modes.find((m) => m.id === choice.mode)?.label ?? choice.mode;
   const startLabel = confirming ? "Start another agent" : ["Start", modelLabel, effortLabel].filter(Boolean).join(" · ");
 
-  const update = (next: Choice) => {
+  // Takes a function too, so a change made after a save (adding or removing a skill) applies to the
+  // choice as it is then, not as it was when the save began.
+  const update = (next: Choice | ((cur: Choice) => Choice)) => {
     setChoice(next);
     setConfirming(false);
     setError(null);
   };
 
   const submit = async () => {
-    if (busy.current || !canSubmit || project === null) return;
+    if (busy.current || skillsBusy.current || !canSubmit || savingSkills || project === null) return;
     // An automatic pick (one project) is sent as "the one shown", so the server starts only when its
     // own complete lookup finds exactly that project.
     const auto = picked?.auto === true;
@@ -258,7 +272,8 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
   const scope = useActionScope(START_SCOPE);
   useActionHandler(START_ACTION, () => void submit(), { scope });
 
-  const disabled = pending || !canSubmit;
+  // A skill being added or removed is not in the choice yet: wait for its save before starting.
+  const disabled = pending || !canSubmit || savingSkills;
   // Read in full when Start gets focus, on the phone and on the web (react-native-web drops
   // accessibilityHint), so the final prompt and project can be confirmed without the form.
   const a11yLabel = `${pending ? "Starting" : startLabel}. Runs ${prompt}${project ? ` in project ${project.name}` : ""}.${fullAccess ? ` ${WARNING}` : ""}`;
@@ -282,6 +297,10 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, ini
           <FullForm
             catalog={catalog}
             skillList={skillList}
+            known={known}
+            saveSkills={saveSkills}
+            savingSkills={savingSkills}
+            skillsBusy={skillsBusy}
             choice={choice}
             onChange={update}
             extra={extra}
@@ -408,14 +427,14 @@ function Summary({ rows, fullAccess, prompt, disabled, onChange, p }: { rows: [s
   );
 }
 
-function Chip({ label, selected, order, disabled, onPress, p, role = "checkbox" }: { label: string; selected: boolean; order?: number; disabled: boolean; onPress(): void; p: Palette; role?: "checkbox" | "radio" }) {
+function Chip({ label, selected, disabled, onPress, p, role = "checkbox" }: { label: string; selected: boolean; disabled: boolean; onPress(): void; p: Palette; role?: "checkbox" | "radio" }) {
   const a11yState = role === "radio" ? { checked: selected, disabled } : { checked: selected, disabled };
   return (
     <Pressable
       disabled={disabled}
       accessibilityRole={role}
       accessibilityState={a11yState}
-      accessibilityLabel={order ? `${label}, number ${order}` : label}
+      accessibilityLabel={label}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -431,13 +450,53 @@ function Chip({ label, selected, order, disabled, onPress, p, role = "checkbox" 
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      {order ? (
-        <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-          <Text style={{ color: p.accentFg, fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{order}</Text>
-        </View>
-      ) : null}
       <Text style={{ color: selected ? p.fg : p.muted, fontSize: p.fontSize.base }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** A saved skill: tap to choose it (numbered in tap order), ✕ to remove it; ⚠ when no agent reported it. */
+function SkillChip({ name, unknown, order, disabled, removeDisabled, onPress, onRemove, p }: { name: string; unknown: boolean; order?: number; disabled: boolean; removeDisabled: boolean; onPress(): void; onRemove(): void; p: Palette }) {
+  const selected = order !== undefined;
+  const label = `/${name}`;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        minHeight: 44,
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: unknown ? p.warning : selected ? p.accent : p.border,
+        backgroundColor: selected ? p.raised : "transparent",
+      }}
+    >
+      <Pressable
+        disabled={disabled}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: selected, disabled }}
+        accessibilityLabel={`${label}${order ? `, number ${order}` : ""}${unknown ? `. ${UNKNOWN_SKILL}` : ""}`}
+        onPress={onPress}
+        style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingLeft: 12, paddingRight: 2, opacity: disabled ? 0.5 : 1 }}
+      >
+        {order ? (
+          <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+            <Text style={{ color: p.accentFg, fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{order}</Text>
+          </View>
+        ) : null}
+        <Text style={{ color: unknown ? p.warning : selected ? p.fg : p.muted, fontSize: p.fontSize.base }}>{unknown ? `⚠ ${label}` : label}</Text>
+      </Pressable>
+      <Pressable
+        disabled={removeDisabled}
+        accessibilityRole="button"
+        accessibilityLabel={`Remove ${label}`}
+        accessibilityState={{ disabled: removeDisabled }}
+        onPress={onRemove}
+        style={{ minHeight: 44, minWidth: 44, paddingRight: 4, alignItems: "center", justifyContent: "center", opacity: removeDisabled ? 0.5 : 1 }}
+      >
+        <Icon name="X" size={14} color={p.muted} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -473,8 +532,12 @@ function ProjectPicker({ projects, value, onChange, disabled, p }: { projects: P
 type FullFormProps = {
   catalog: Catalog;
   skillList: string[];
+  known: SkillEntry[] | null;
+  saveSkills(next: string[]): Promise<boolean>;
+  savingSkills: boolean;
+  skillsBusy: React.MutableRefObject<boolean>;
   choice: Choice;
-  onChange(c: Choice): void;
+  onChange(c: Choice | ((cur: Choice) => Choice)): void;
   extra: string;
   onExtra(t: string): void;
   extraTooLong: boolean;
@@ -484,7 +547,7 @@ type FullFormProps = {
   p: Palette;
 };
 
-function FullForm({ catalog, skillList, choice, onChange, extra, onExtra, extraTooLong, fullAccess, prompt, disabled, p }: FullFormProps) {
+function FullForm({ catalog, skillList, known, saveSkills, savingSkills, skillsBusy, choice, onChange, extra, onExtra, extraTooLong, fullAccess, prompt, disabled, p }: FullFormProps) {
   const provider = catalog.providers.find((pr) => pr.id === providerOf(choice.model));
   const model = provider?.models.find((m) => m.id === choice.model);
   // A remembered skill no longer in the list still shows, so it can be removed.
@@ -495,22 +558,68 @@ function FullForm({ catalog, skillList, choice, onChange, extra, onExtra, extraT
   const [modelWidth, setModelWidth] = useState(0);
   const columnWidth = `${100 / modelColumns(modelWidth)}%` as const;
   const foldedCount = catalog.providers.reduce((n, pr) => n + pr.models.filter((m) => m.folded && m.id !== choice.model).length, 0);
-  const toggle = (s: string) => onChange({ ...choice, skills: choice.skills.includes(s) ? choice.skills.filter((x) => x !== s) : [...choice.skills, s] });
+  const toggle = (s: string) => skillsBusy.current || onChange({ ...choice, skills: choice.skills.includes(s) ? choice.skills.filter((x) => x !== s) : [...choice.skills, s] });
+  const [skillProblem, setSkillProblem] = useState<string | null>(null);
+  const NOT_SAVED = "Could not save your skills. Another device may have changed them; try again.";
+  // Added skills are kept for next time and chosen for this start, after the ones already chosen.
+  const addChip = async (name: string) => {
+    if (skillsBusy.current || savingSkills) return "Wait until your last change is saved.";
+    if (choice.skills.length >= MAX_SKILLS) return `At most ${MAX_SKILLS} skills per start. Unchoose one first.`;
+    skillsBusy.current = true;
+    try {
+      if (!(await saveSkills([...skillList, name]))) return NOT_SAVED;
+      setSkillProblem(null);
+      onChange((cur) => (cur.skills.includes(name) || cur.skills.length >= MAX_SKILLS ? cur : { ...cur, skills: [...cur.skills, name] }));
+      return null;
+    } finally {
+      skillsBusy.current = false;
+    }
+  };
+  // ✕ drops the skill from this start at once, and from the saved list.
+  const removeChip = async (name: string) => {
+    if (skillsBusy.current) return;
+    onChange((cur) => removeSkill(cur, skillList, name).choice);
+    if (!skillList.includes(name)) return;
+    skillsBusy.current = true;
+    try {
+      setSkillProblem((await saveSkills(removeSkill(choice, skillList, name).saved)) ? null : NOT_SAVED);
+    } finally {
+      skillsBusy.current = false;
+    }
+  };
   return (
     <View style={{ gap: 22 }}>
       <View>
         <SectionTitle p={p}>Skills · in the order you tap</SectionTitle>
-        {shownSkills.length === 0 ? (
-          <Text style={{ color: p.muted, fontSize: p.fontSize.base }}>No skills yet. Add yours in Paseo Settings → Recado.</Text>
-        ) : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {shownSkills.map((s) => {
-              const i = choice.skills.indexOf(s);
-              const full = i < 0 && choice.skills.length >= MAX_SKILLS;
-              return <Chip key={s} label={`/${s}`} selected={i >= 0} order={i >= 0 ? i + 1 : undefined} disabled={disabled || full} onPress={() => toggle(s)} p={p} />;
-            })}
-          </View>
-        )}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {shownSkills.map((s) => {
+            const i = choice.skills.indexOf(s);
+            const full = i < 0 && choice.skills.length >= MAX_SKILLS;
+            return (
+              <SkillChip
+                key={s}
+                name={s}
+                unknown={isKnown(known, s) === false}
+                order={i >= 0 ? i + 1 : undefined}
+                // Locked while a skill saves, so a tap cannot bring back a skill being removed.
+                disabled={disabled || full || savingSkills}
+                removeDisabled={disabled || savingSkills}
+                onPress={() => toggle(s)}
+                onRemove={() => void removeChip(s)}
+                p={p}
+              />
+            );
+          })}
+          <AddSkill known={known} saved={skillList} disabled={disabled} onAdd={addChip} p={p} />
+        </View>
+        {shownSkills.some((s) => isKnown(known, s) === false) ? (
+          <Text style={{ color: p.muted, fontSize: p.fontSize.sm, marginTop: 6 }}>⚠ {UNKNOWN_SKILL} Check the name, or remove it with ✕.</Text>
+        ) : null}
+        {skillProblem ? (
+          <Text accessibilityRole="alert" style={{ color: p.warning, fontSize: p.fontSize.sm, marginTop: 6 }}>
+            {skillProblem}
+          </Text>
+        ) : null}
       </View>
 
       <View accessibilityRole="radiogroup" onLayout={(e) => setModelWidth(e.nativeEvent.layout.width)}>
@@ -590,4 +699,31 @@ function FullForm({ catalog, skillList, choice, onChange, extra, onExtra, extraT
       <PromptPreview prompt={prompt} p={p} />
     </View>
   );
+}
+
+/**
+ * The skills the user's agents reported: the saved list at once, then each provider's newest agent
+ * is asked again and the answers are saved for next time. Null until any agent has answered.
+ */
+const EMPTY_KNOWN = { providers: {}, descriptions: {} };
+
+function useKnownSkills(): SkillEntry[] | null {
+  const cache = useSettings(knownSkillsSettings);
+  const read = useRpc(knownSkillsRpc);
+  // One query per visit (gcTime 0 drops it after): an answer from an earlier visit is never shown or
+  // saved, so it cannot overwrite a newer list another device saved since.
+  const [visit] = useState(() => `${Date.now()}-${Math.random()}`);
+  const answers = useQuery({ queryKey: ["recado", "known-skills", visit], queryFn: () => read({}), gcTime: 0 });
+  const values = cache.status === "ready" ? cache.values : null;
+  // Shown even when the saved list cannot be read; saved only when it can.
+  const fresh = answers.data ? applyAnswers(values ?? EMPTY_KNOWN, answers.data.providers, new Date().toISOString()) : null;
+  // Each answer is saved once; a failed save (another device saved first) waits for the next open.
+  const savedFor = useRef<unknown>(null);
+  useEffect(() => {
+    if (cache.status !== "ready" || !answers.data || savedFor.current === answers.data) return;
+    savedFor.current = answers.data;
+    const next = applyAnswers(cache.values, answers.data.providers, new Date().toISOString());
+    if (next) void cache.save(next, cache.revision);
+  }, [cache, answers.data]);
+  return mergeKnown(fresh ?? values ?? EMPTY_KNOWN);
 }
