@@ -6,6 +6,7 @@ import { Pressable, Text, View } from "react-native";
 import type { ProjectRow } from "../shared/board";
 import { type Catalog, catalogRpc, findChoice, providerOf } from "../shared/catalog";
 import { type Issue, isDone } from "../shared/issues";
+import { modelColumns } from "../shared/model-grid";
 import { lastStartSettings, recadoSettings } from "../shared/settings";
 import { type Choice, canOpen, openOn, pickModel } from "../shared/start-form";
 import { buildPrompt, MAX_EXTRA, MAX_SKILLS, type StartError, type StartInput, startRpc } from "../shared/start";
@@ -490,6 +491,9 @@ function FullForm({ catalog, skillList, choice, onChange, extra, onExtra, extraT
   const shownSkills = [...skillList, ...choice.skills.filter((s) => !skillList.includes(s))];
   // Paseo's picker folds models the user did not pick and previous releases; so does this one.
   const [allModels, setAllModels] = useState(false);
+  // The model list fills the form's width in 1, 2 or 3 columns; 0 until the first layout.
+  const [modelWidth, setModelWidth] = useState(0);
+  const columnWidth = `${100 / modelColumns(modelWidth)}%` as const;
   const foldedCount = catalog.providers.reduce((n, pr) => n + pr.models.filter((m) => m.folded && m.id !== choice.model).length, 0);
   const toggle = (s: string) => onChange({ ...choice, skills: choice.skills.includes(s) ? choice.skills.filter((x) => x !== s) : [...choice.skills, s] });
   return (
@@ -509,7 +513,7 @@ function FullForm({ catalog, skillList, choice, onChange, extra, onExtra, extraT
         )}
       </View>
 
-      <View accessibilityRole="radiogroup">
+      <View accessibilityRole="radiogroup" onLayout={(e) => setModelWidth(e.nativeEvent.layout.width)}>
         <SectionTitle p={p}>Model</SectionTitle>
         <View style={{ borderWidth: 1, borderColor: p.border, borderRadius: 10, overflow: "hidden" }}>
           {catalog.providers
@@ -517,11 +521,15 @@ function FullForm({ catalog, skillList, choice, onChange, extra, onExtra, extraT
             .map((pr, i) => (
               <View key={pr.id} style={{ borderTopWidth: i === 0 ? 0 : 1, borderTopColor: p.border }}>
                 <Text style={{ color: p.muted, fontSize: p.fontSize.sm, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>{pr.label}</Text>
-                {pr.models
-                  .filter((m) => allModels || !m.folded || m.id === choice.model)
-                  .map((m) => (
-                    <Radio key={m.id} label={m.label} on={m.id === choice.model} disabled={disabled} onPress={() => onChange(pickModel(catalog, choice, m.id))} p={p} />
-                  ))}
+                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                  {pr.models
+                    .filter((m) => allModels || !m.folded || m.id === choice.model)
+                    .map((m) => (
+                      <View key={m.id} style={{ width: columnWidth }}>
+                        <Radio label={m.label} on={m.id === choice.model} disabled={disabled} onPress={() => onChange(pickModel(catalog, choice, m.id))} p={p} />
+                      </View>
+                    ))}
+                </View>
               </View>
             ))}
         </View>
