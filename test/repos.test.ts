@@ -35,7 +35,7 @@ describe("githubRepo", () => {
 
   test("other hosts and non-URLs give null", () => {
     expect(githubRepo("https://gitlab.com/octo-org/widgets.git")).toBeNull();
-    expect(githubRepo("/Users/someone/widgets")).toBeNull();
+    expect(githubRepo("/work/sample/widgets")).toBeNull();
     expect(githubRepo("https://github.com/octo-org/widgets/tree/main")).toBeNull();
   });
 });

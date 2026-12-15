@@ -1,4 +1,4 @@
-// The Done fold (cw991210/issue-board#74), ported from the web app: board.py's build_board,
+// The Done fold, ported from the web app: board.py's build_board,
 // service.py's done_query and search_both, and list-view.ts's Done rows.
 import { describe, expect, test } from "vitest";
 import { readBoard } from "../server/board";
