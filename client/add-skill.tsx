@@ -1,9 +1,11 @@
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { SkillEntry } from "../shared/known-skills";
 import { addSkill, findKnown, isKnown, suggestSkills } from "../shared/start-form";
+import { stepSuggestion } from "../shared/skill-order";
 import type { Palette } from "./palette";
+import { revealSuggestion } from "./web";
 
 export const UNKNOWN_SKILL = "Not in the skills your agents reported.";
 
@@ -24,6 +26,13 @@ type Props = {
 export function AddSkill({ known, saved, disabled, onAdd, p }: Props) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const suggestions = suggestSkills(known, draft, saved);
+  const active = Math.min(cursor, suggestions.length - 1);
+  const highlighted = useRef<View>(null);
+  useEffect(() => {
+    if (active >= 0) revealSuggestion(highlighted.current);
+  }, [active, draft]);
   // The typed name waiting for "Add anyway".
   const [unknown, setUnknown] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -32,6 +41,7 @@ export function AddSkill({ known, saved, disabled, onAdd, p }: Props) {
   const close = () => {
     setOpen(false);
     setDraft("");
+    setCursor(0);
     setUnknown(null);
     setProblem(null);
   };
@@ -50,6 +60,7 @@ export function AddSkill({ known, saved, disabled, onAdd, p }: Props) {
   };
 
   const submit = () => {
+    if (active >= 0) return void add(suggestions[active].name);
     if (draft.trim() === "") return close();
     const result = addSkill(saved, findKnown(known, draft)?.name ?? draft);
     if (!result.ok) {
@@ -91,7 +102,6 @@ export function AddSkill({ known, saved, disabled, onAdd, p }: Props) {
     );
   }
 
-  const suggestions = suggestSkills(known, draft, saved);
   return (
     <View style={{ width: "100%", gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -100,12 +110,21 @@ export function AddSkill({ known, saved, disabled, onAdd, p }: Props) {
           autoFocus
           onChangeText={(t: string) => {
             setDraft(t);
+            setCursor(0);
             setUnknown(null);
             setProblem(null);
           }}
           onSubmitEditing={submit}
           onKeyPress={(e) => {
-            if (e.nativeEvent.key === "Escape" && !adding) close();
+            if (adding || ("isComposing" in e.nativeEvent && e.nativeEvent.isComposing)) return;
+            const { key } = e.nativeEvent;
+            if (key === "Escape") close();
+            if ((key === "ArrowDown" || key === "ArrowUp") && suggestions.length) {
+              e.preventDefault();
+              setCursor(stepSuggestion(active, key, suggestions.length));
+              setUnknown(null);
+              setProblem(null);
+            }
           }}
           blurOnSubmit={false}
           editable={!adding}
@@ -133,16 +152,18 @@ export function AddSkill({ known, saved, disabled, onAdd, p }: Props) {
           {suggestions.map((s, i) => (
             <Pressable
               key={s.name}
+              ref={i === active ? highlighted : undefined}
               disabled={adding}
               accessibilityRole="button"
+              accessibilityState={{ selected: i === active, disabled: adding }}
               accessibilityLabel={`Add /${s.name}${s.description ? `: ${s.description}` : ""}`}
               onPress={() => void add(s.name)}
-              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: p.border, backgroundColor: pressed ? p.bg : "transparent" })}
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: p.border, backgroundColor: i === active ? p.accent : pressed ? p.bg : "transparent" })}
             >
-              <Text numberOfLines={1} style={{ color: p.fg, fontSize: p.fontSize.base, fontWeight: "600", flexShrink: 0, maxWidth: "60%" }}>
+              <Text numberOfLines={1} style={{ color: i === active ? p.accentFg : p.fg, fontSize: p.fontSize.base, fontWeight: "600", flexShrink: 0, maxWidth: "60%" }}>
                 /{s.name}
               </Text>
-              <Text numberOfLines={1} style={{ color: p.muted, fontSize: p.fontSize.sm, flex: 1 }}>
+              <Text numberOfLines={1} style={{ color: i === active ? p.accentFg : p.muted, fontSize: p.fontSize.sm, flex: 1 }}>
                 {s.description}
               </Text>
             </Pressable>
