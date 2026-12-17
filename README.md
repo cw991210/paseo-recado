@@ -44,7 +44,9 @@ To start an agent, set up a provider in Paseo and add the repository as a Paseo 
 ## Settings
 
 - On the start screen, choose a model, effort and permission mode from the options your provider offers. Recado remembers your last choices.
-- Use **Add skill** to save a name like `implement` for a skill your agent already has. Recado puts the skills in the prompt in the order you tap them. Your provider and setup determine whether the agent loads any skills after the first.
+- Use **Add skill** to save a name like `implement` for a skill your agent already has. The first search result is highlighted. Use ↑ or ↓ to move and Enter to add it. Press ↑ above the first result to use the typed name, or Esc to close.
+- Tap skills to select or deselect them. **Sent in this order** shows the prompt order, initially the order you tapped. Your provider and setup determine whether the agent loads any skills after the first.
+- Tap **Edit** to drag the numbered skills into prompt order or rearrange the saved list independently. Use × to remove a saved skill and **Done** to return to selection.
 - In **Settings → Recado**, change the label that puts an issue in **Waiting on you**. It defaults to `waiting-on-user`. Questions and permission requests from agents linked to issues appear there too.
 
 ## Limits

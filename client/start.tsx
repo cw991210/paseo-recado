@@ -13,6 +13,7 @@ import { type Choice, canOpen, isKnown, openOn, pickModel, removeSkill } from ".
 import { buildPrompt, MAX_EXTRA, MAX_SKILLS, type StartError, type StartInput, startRpc } from "../shared/start";
 import { AddSkill, UNKNOWN_SKILL } from "./add-skill";
 import type { Palette } from "./palette";
+import { SkillRow } from "./skill-row";
 import { newRequestId } from "./request-id";
 
 // The keyboard action and the scope it applies in: ⌘Enter / Ctrl+Enter while this screen is open.
@@ -183,9 +184,10 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, kno
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [draggingSkill, setDraggingSkill] = useState(false);
   // Set before any await, so a second tap in the same frame never sends a second start.
   const busy = useRef(false);
-  // Set before a skill add or remove awaits its save, so Start and the skill controls refuse in the
+  // Set before a skill change awaits its save, so Start and the skill controls refuse in the
   // same frame, before `savingSkills` re-renders.
   const skillsBusy = useRef(false);
   // The last attempt whose outcome is unknown (no answer, or Paseo failed mid-create): a retry of
@@ -217,7 +219,7 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, kno
   };
 
   const submit = async () => {
-    if (busy.current || skillsBusy.current || !canSubmit || savingSkills || project === null) return;
+    if (busy.current || skillsBusy.current || draggingSkill || !canSubmit || savingSkills || project === null) return;
     // An automatic pick (one project) is sent as "the one shown", so the server starts only when its
     // own complete lookup finds exactly that project.
     const auto = picked?.auto === true;
@@ -273,7 +275,7 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, kno
   useActionHandler(START_ACTION, () => void submit(), { scope });
 
   // A skill being added or removed is not in the choice yet: wait for its save before starting.
-  const disabled = pending || !canSubmit || savingSkills;
+  const disabled = pending || !canSubmit || savingSkills || draggingSkill;
   // Read in full when Start gets focus, on the phone and on the web (react-native-web drops
   // accessibilityHint), so the final prompt and project can be confirmed without the form.
   const a11yLabel = `${pending ? "Starting" : startLabel}. Runs ${prompt}${project ? ` in project ${project.name}` : ""}.${fullAccess ? ` ${WARNING}` : ""}`;
@@ -281,7 +283,7 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, kno
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       {header}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 20 }} keyboardShouldPersistTaps="handled">
+      <ScrollView scrollEnabled={!draggingSkill} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 20 }} keyboardShouldPersistTaps="handled">
         <Text numberOfLines={3} style={{ color: p.fg, fontSize: p.fontSize.lg, fontWeight: "600", lineHeight: 23 }}>{issue.title}</Text>
         {done ? (
           <Text accessibilityRole="alert" style={{ color: p.warning, fontSize: p.fontSize.sm }}>
@@ -301,6 +303,7 @@ function StartForm({ header, issue, projects, agents, p, catalog, skillList, kno
             saveSkills={saveSkills}
             savingSkills={savingSkills}
             skillsBusy={skillsBusy}
+            onDrag={setDraggingSkill}
             choice={choice}
             onChange={update}
             extra={extra}
@@ -455,51 +458,6 @@ function Chip({ label, selected, disabled, onPress, p, role = "checkbox" }: { la
   );
 }
 
-/** A saved skill: tap to choose it (numbered in tap order), ✕ to remove it; ⚠ when no agent reported it. */
-function SkillChip({ name, unknown, order, disabled, removeDisabled, onPress, onRemove, p }: { name: string; unknown: boolean; order?: number; disabled: boolean; removeDisabled: boolean; onPress(): void; onRemove(): void; p: Palette }) {
-  const selected = order !== undefined;
-  const label = `/${name}`;
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        minHeight: 44,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: unknown ? p.warning : selected ? p.accent : p.border,
-        backgroundColor: selected ? p.raised : "transparent",
-      }}
-    >
-      <Pressable
-        disabled={disabled}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: selected, disabled }}
-        accessibilityLabel={`${label}${order ? `, number ${order}` : ""}${unknown ? `. ${UNKNOWN_SKILL}` : ""}`}
-        onPress={onPress}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingLeft: 12, paddingRight: 2, opacity: disabled ? 0.5 : 1 }}
-      >
-        {order ? (
-          <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-            <Text style={{ color: p.accentFg, fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{order}</Text>
-          </View>
-        ) : null}
-        <Text style={{ color: unknown ? p.warning : selected ? p.fg : p.muted, fontSize: p.fontSize.base }}>{unknown ? `⚠ ${label}` : label}</Text>
-      </Pressable>
-      <Pressable
-        disabled={removeDisabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${label}`}
-        accessibilityState={{ disabled: removeDisabled }}
-        onPress={onRemove}
-        style={{ minHeight: 44, minWidth: 44, paddingRight: 4, alignItems: "center", justifyContent: "center", opacity: removeDisabled ? 0.5 : 1 }}
-      >
-        <Icon name="X" size={14} color={p.muted} />
-      </Pressable>
-    </View>
-  );
-}
-
 function Radio({ label, on, disabled, onPress, p }: { label: string; on: boolean; disabled: boolean; onPress(): void; p: Palette }) {
   return (
     <Pressable
@@ -536,6 +494,7 @@ type FullFormProps = {
   saveSkills(next: string[]): Promise<boolean>;
   savingSkills: boolean;
   skillsBusy: React.MutableRefObject<boolean>;
+  onDrag(dragging: boolean): void;
   choice: Choice;
   onChange(c: Choice | ((cur: Choice) => Choice)): void;
   extra: string;
@@ -547,9 +506,10 @@ type FullFormProps = {
   p: Palette;
 };
 
-function FullForm({ catalog, skillList, known, saveSkills, savingSkills, skillsBusy, choice, onChange, extra, onExtra, extraTooLong, fullAccess, prompt, disabled, p }: FullFormProps) {
+function FullForm({ catalog, skillList, known, saveSkills, savingSkills, skillsBusy, onDrag, choice, onChange, extra, onExtra, extraTooLong, fullAccess, prompt, disabled, p }: FullFormProps) {
   const provider = catalog.providers.find((pr) => pr.id === providerOf(choice.model));
   const model = provider?.models.find((m) => m.id === choice.model);
+  const [editing, setEditing] = useState(false);
   // A remembered skill no longer in the list still shows, so it can be removed.
   const shownSkills = [...skillList, ...choice.skills.filter((s) => !skillList.includes(s))];
   // Paseo's picker folds models the user did not pick and previous releases; so does this one.
@@ -575,45 +535,69 @@ function FullForm({ catalog, skillList, known, saveSkills, savingSkills, skillsB
       skillsBusy.current = false;
     }
   };
-  // ✕ drops the skill from this start at once, and from the saved list.
-  const removeChip = async (name: string) => {
-    if (skillsBusy.current) return;
-    onChange((cur) => removeSkill(cur, skillList, name).choice);
-    if (!skillList.includes(name)) return;
+  // Keep selection intact on a rejected save. A stale choice is removable but never saved again.
+  const editSaved = async (next: string[], removed?: string) => {
+    if (!editing || disabled || skillsBusy.current || savingSkills) return;
     skillsBusy.current = true;
     try {
-      setSkillProblem((await saveSkills(removeSkill(choice, skillList, name).saved)) ? null : NOT_SAVED);
+      if ((!removed || skillList.includes(removed)) && !(await saveSkills(next))) {
+        setSkillProblem(NOT_SAVED);
+        return;
+      }
+      setSkillProblem(null);
+      if (removed) onChange((cur) => removeSkill(cur, skillList, removed).choice);
     } finally {
       skillsBusy.current = false;
     }
   };
+  const row = { chosen: choice.skills, known, editing, disabled: disabled || savingSkills, onDrag, onToggle: toggle, p };
   return (
     <View style={{ gap: 22 }}>
       <View>
-        <SectionTitle p={p}>Skills · in the order you tap</SectionTitle>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {shownSkills.map((s) => {
-            const i = choice.skills.indexOf(s);
-            const full = i < 0 && choice.skills.length >= MAX_SKILLS;
-            return (
-              <SkillChip
-                key={s}
-                name={s}
-                unknown={isKnown(known, s) === false}
-                order={i >= 0 ? i + 1 : undefined}
-                // Locked while a skill saves, so a tap cannot bring back a skill being removed.
-                disabled={disabled || full || savingSkills}
-                removeDisabled={disabled || savingSkills}
-                onPress={() => toggle(s)}
-                onRemove={() => void removeChip(s)}
-                p={p}
-              />
-            );
-          })}
-          <AddSkill known={known} saved={skillList} disabled={disabled} onAdd={addChip} p={p} />
+        {choice.skills.length > 0 ? (
+          <>
+            <SectionTitle p={p}>{editing ? "Sent in this order · Drag to reorder" : "Sent in this order"}</SectionTitle>
+            <SkillRow
+              {...row}
+              names={choice.skills}
+              onMove={(skills) => {
+                if (!skillsBusy.current) onChange({ ...choice, skills });
+              }}
+            />
+          </>
+        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Text accessibilityRole="header" style={{ flexShrink: 1, color: p.muted, fontSize: p.fontSize.sm, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.5 }}>
+            {editing ? "Skills · Drag to reorder" : "Skills"}
+          </Text>
+          {editing || shownSkills.length > 0 ? (
+            <Pressable
+              disabled={row.disabled}
+              accessibilityRole="button"
+              onPress={() => {
+                if (skillsBusy.current) return;
+                onDrag(false);
+                setEditing(!editing);
+              }}
+              style={{ minWidth: 44, minHeight: 44, alignItems: "flex-end", justifyContent: "center" }}
+            >
+              <Text style={{ color: p.accent, fontSize: p.fontSize.base }}>{editing ? "Done" : "Edit"}</Text>
+            </Pressable>
+          ) : null}
         </View>
+        <SkillRow
+          {...row}
+          names={shownSkills}
+          onMove={(next) => {
+            const saved = next.filter((s) => skillList.includes(s));
+            if (saved.some((s, i) => s !== skillList[i])) void editSaved(saved);
+          }}
+          onRemove={(name) => void editSaved(removeSkill(choice, skillList, name).saved, name)}
+        >
+          {!editing ? <AddSkill known={known} saved={skillList} disabled={disabled} onAdd={addChip} p={p} /> : null}
+        </SkillRow>
         {shownSkills.some((s) => isKnown(known, s) === false) ? (
-          <Text style={{ color: p.muted, fontSize: p.fontSize.sm, marginTop: 6 }}>⚠ {UNKNOWN_SKILL} Check the name, or remove it with ✕.</Text>
+          <Text style={{ color: p.muted, fontSize: p.fontSize.sm, marginTop: 6 }}>⚠ {UNKNOWN_SKILL} {editing ? "Tap × to remove it." : "Check the name or use Edit to remove it."}</Text>
         ) : null}
         {skillProblem ? (
           <Text accessibilityRole="alert" style={{ color: p.warning, fontSize: p.fontSize.sm, marginTop: 6 }}>
