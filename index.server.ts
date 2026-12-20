@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
-import type { PaseoApi } from "@getpaseo/client";
+import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 import { type AddDeps, addOptions, createAdder, createFinder, listFolders } from "./server/add";
 import { agentListOptions, readAgents } from "./server/agents";
 import { readBoard } from "./server/board";
@@ -20,6 +19,9 @@ import { knownSkillsRpc, knownSkillsSettings } from "./shared/known-skills";
 import { addFolderSettings, filterSettings, lastStartSettings, recadoSettings } from "./shared/settings";
 import { startRpc } from "./shared/start";
 import { DEFAULT_WAITING_LABEL } from "./shared/waiting";
+
+// A Git install has no node_modules, so take the API type from @getpaseo/plugin, which Paseo provides.
+type PaseoApi = PluginHandlerContext["paseo"];
 
 function listProjects(paseo: PaseoApi) {
   return async () => {
